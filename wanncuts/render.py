@@ -432,7 +432,7 @@ def audio_graph(clip: str | None, music: str | None, fade: str, fix: bool, music
     return ";".join(g)
 
 
-def _clip_audio(shots: list[dict], has_audio: dict, out_dir: Path) -> Path | None:
+def _clip_audio(shots: list[dict], has_audio: dict, out_dir: Path, keep_all: bool = True) -> Path | None:
     """Original sound of the video shots (real-time shots only), silence elsewhere,
     as one WAV that lines up with the picture sample for sample."""
     adir = out_dir / "_audio"
@@ -441,11 +441,13 @@ def _clip_audio(shots: list[dict], has_audio: dict, out_dir: Path) -> Path | Non
     for k, s in enumerate(shots):
         dur = int(s["frames"]) / config.FPS
         wav = adir / f"a_{k:03d}.wav"
-        ok = (s["kind"] == "video" and "after" not in s and has_audio.get(s["id"])
-              and abs(float(s.get("speed") or 1.0) - 1.0) < 0.01 and (s.get("ramp") or "none") == "none")
+        voice = s.get("audio")
+        ok = bool(voice) or (keep_all and s["kind"] == "video" and "after" not in s and has_audio.get(s["id"])
+                             and abs(float(s.get("speed") or 1.0) - 1.0) < 0.01 and (s.get("ramp") or "none") == "none")
         if ok:
-            fd = min(0.02, dur / 4)
-            p = config.run_ffmpeg(["-ss", f"{s.get('src_in', 0.0):.3f}", "-t", f"{dur + 0.2:.3f}", "-i", s["path"],
+            src, sin = (voice["path"], voice["src_in"]) if voice else (s["path"], s.get("src_in", 0.0))
+            fd = 0.006 if voice else min(0.02, dur / 4)
+            p = config.run_ffmpeg(["-ss", f"{sin:.3f}", "-t", f"{dur + 0.2:.3f}", "-i", src,
                                    "-vn", "-ac", "2", "-ar", "48000",
                                    "-af", f"apad,afade=t=in:d={fd:.3f},afade=t=out:st={dur - fd:.3f}:d={fd:.3f}",
                                    "-t", f"{dur:.5f}", "-c:a", "pcm_s16le", str(wav)], timeout=600)
@@ -542,9 +544,10 @@ def render_plan(plan: dict, project: dict, out_dir: Path, settings: dict, music:
     total = sum(frames_list) / config.FPS
     plan["total_duration"] = round(total, 3)
     clip_wav = None
-    if settings.get("clip_sound") == "keep":
+    keep_all = settings.get("clip_sound") == "keep"
+    if keep_all or any(s.get("audio") for s in shots):   # spoken phrases always keep their sound
         progress("Building clip sound", 0.91)
-        clip_wav = _clip_audio(shots, {i["id"]: i.get("has_audio") for i in project["items"]}, out_dir)
+        clip_wav = _clip_audio(shots, {i["id"]: i.get("has_audio") for i in project["items"]}, out_dir, keep_all)
     has_music = bool(music and Path(music).exists())
     if has_music or clip_wav:
         progress("Adding sound", 0.93)
@@ -572,7 +575,27 @@ def render_plan(plan: dict, project: dict, out_dir: Path, settings: dict, music:
 
     progress("Writing Resolve timeline", 0.97)
     xml = out_dir / "timeline_for_resolve.fcpxml"
-    fcpxml.write(xml, plan["title"], list(zip(all_paths, frames_list)), w, h, config.FPS)
+    mix = None
+    if final != silent:   # the sound mix as its own file, so Resolve gets the music and voices too
+        mix = out_dir / "sound_mix.wav"
+        if config.run_ffmpeg(["-i", str(final), "-vn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", str(mix)],
+                             timeout=600).returncode != 0:
+            mix = None
+    marks = []
+    for s in shots:
+        m = s["id"]
+        if s.get("said"):
+            m += f' · says: "{s["said"]}"'
+        elif s.get("voice"):
+            m += f' · over the voice of {s["voice"]["seg"]}'
+        if s.get("text"):
+            m += f' · text: {s["text"]}'
+        if s.get("effect") not in (None, "none"):
+            m += f' · {s["effect"]}'
+        marks.append(m)
+    if len(all_paths) > len(shots):
+        marks.append("Outro card")
+    fcpxml.write(xml, plan["title"], list(zip(all_paths, frames_list)), w, h, config.FPS, audio=mix, markers=marks)
     with open(out_dir / "shot_list.csv", "w", newline="", encoding="utf-8-sig") as f:
         wr = csv.writer(f)
         wr.writerow(["#", "timeline_in_s", "duration_s", "shot_id", "type", "source_file", "source_in_s",

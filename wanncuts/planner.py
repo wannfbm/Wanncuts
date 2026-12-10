@@ -109,6 +109,13 @@ PLAN_TOOL = {
                                      "description": "Optional. Strength of this shot's transition and effect, overriding the edit's intensity."},
                         "color": COLOR_SCHEMA,
                         "text": {"type": "string", "description": "Optional short on-screen text (max ~4 words)."},
+                        "cutaways": {"type": "array", "description": "SPEECH shots only. B-roll shown over the voice: the speech keeps playing while these shots are on screen.",
+                                     "items": {"type": "object", "properties": {
+                                         "id": {"type": "string", "description": "A photo or video candidate ID (not a SPEECH ID)."},
+                                         "at": {"type": "number", "description": "Seconds into the speech shot when the cutaway starts."},
+                                         "duration": {"type": "number"},
+                                         "motion": {"type": "string", "enum": MOTIONS}},
+                                         "required": ["id", "at", "duration"]}},
                         "text_position": {"type": "string", "enum": ["top", "center", "bottom"]},
                         "before_after_with": {"type": "string", "description": "Optional. ID of the AFTER shot. This shot is then shown as BEFORE and wipes to that shot."},
                     },
@@ -118,6 +125,11 @@ PLAN_TOOL = {
             "before_after_labels": {"type": "array", "items": {"type": "string"},
                                     "description": "Two labels for a before/after shot in the prompt's language, e.g. [\"BEFORE\", \"AFTER\"]."},
             "notes": {"type": "string", "description": "2-4 sentences for the editor: what you built and why."},
+            "caption": {"type": "string", "description": "A ready-to-post Instagram/TikTok caption for this video (1-3 short lines, in the language of the user's prompt, at most 2 emojis, end with a call to action if it fits)."},
+            "hashtags": {"type": "array", "items": {"type": "string"}, "description": "8-15 relevant hashtags without the # sign, mixing broad and niche/local ones."},
+            "cover": {"type": "object", "description": "Cover image (thumbnail) for the post.",
+                      "properties": {"at": {"type": "number", "description": "Second in the final video with the most striking frame."},
+                                     "title": {"type": "string", "description": "2-5 word title drawn big on the cover, in the language of the prompt."}}},
         },
         "required": ["title", "look", "shots", "notes"],
     },
@@ -136,6 +148,13 @@ How the tool renders your plan:
 - look is the grade for the whole edit. color corrects one shot on top of it (exposure, contrast, saturation, warmth): use it to make shots match each other or when the user asks to change one clip's color. Small values (0.1-0.4) are usually enough.
 - before_after_with makes one combined before -> after wipe shot with BEFORE / AFTER labels. Give that shot 2.5-4 s. Pick two shots with similar framing where the difference is obvious. The manifest's "min" column is minutes since the shoot started: early = before, late = after. Always confirm with what you see in the thumbnails.
 - text is drawn large and bold. Keep it rare and short. Match the language of the user's prompt.
+
+SPEECH (when the manifest lists SPEECH candidates, S01, S02...): these are phrases actually said in the videos, transcribed, with their own sound. They are not on the contact sheets; read what they say.
+- A SPEECH shot always plays at real speed for its full length with its sound (its duration and speed are fixed); you choose which phrases to use and in which order. Leave out filler, repetition, false starts and weak phrases.
+- Build the story from what is said: open on the strongest, most intriguing line as the hook (even if it was said later), then the message, and end on a clear line or call to action.
+- Use cutaways to show what is being talked about: when someone says "on enlève les contaminants", cut away to the shot that shows it while the voice continues. Keep the speaker visible at the start of a phrase and for emotional or important lines. Cutaways are usually 0.8-2.5 s.
+- Between speech shots you can still place regular shots (no voice) as breathers or transitions, but keep the talking flowing.
+- Put on-screen text only for key words or numbers that are said, in the language spoken.
 
 Editing rules:
 - Use only IDs that appear on the sheets. Do not reuse an ID unless the user asks for a callback or there is too little footage.
@@ -196,7 +215,10 @@ def manifest(items: list[dict]) -> str:
     lines = ["ID | type | orientation | min | quality | details"]
     for it in items:
         tag = f' | shows: {it["tag"]}' if it.get("tag") else ""
-        if it["kind"] == "photo":
+        if it.get("speech"):
+            lines.append(f'{it["id"]} | SPEECH {it["end"] - it["start"]:.1f}s | {_orient(it)} | {it["minute"]} | | '
+                         f'says: "{it["text"]}" (same clip as {it.get("source_id", "?")})')
+        elif it["kind"] == "photo":
             lines.append(f'{it["id"]} | photo | {_orient(it)} | {it["minute"]} | {it["score"]:.2f} |{tag}')
         else:
             extra = max(0.0, it["src_duration"] - it["end"])
@@ -207,10 +229,11 @@ def manifest(items: list[dict]) -> str:
 
 
 def candidates(project: dict) -> list[dict]:
-    kept = [i for i in project["items"] if i.get("keep")]
+    kept = [i for i in project["items"] if i.get("keep") and not i.get("speech")]
     if len(kept) > MAX_CANDIDATES:
         kept = sorted(sorted(kept, key=lambda x: -x["score"])[:MAX_CANDIDATES], key=lambda x: x["time"])
-    return kept
+    spoken = [i for i in project["items"] if i.get("keep") and i.get("speech")]
+    return sorted(kept + spoken, key=lambda x: x["time"])
 
 
 def _brief(prompt: str, settings: dict, reference: dict | None, beats: dict | None, items: list[dict]) -> str:
@@ -252,6 +275,13 @@ def _brief(prompt: str, settings: dict, reference: dict | None, beats: dict | No
                      "current plan): " + "; ".join(f"{a} -> {b}" for a, b in used)
                      + ". Keep the current pair unless the feedback asks for a different one. When the user asks "
                        "for another or a different pair, pick one that is NOT in this list.")
+    if settings.get("style"):
+        from . import styles
+        st = styles.get(settings["style"])
+        if st:
+            parts.append(styles.brief(st))
+    if settings.get("variation_note"):
+        parts.append(settings["variation_note"])
     parts.append(f"CANDIDATES ({len(items)}), in shooting order:\n{manifest(items)}")
     return "\n\n".join(parts)
 
@@ -338,7 +368,7 @@ def make_plan(project: dict, prompt: str, settings: dict, reference: dict | None
         return plan
     thumbs = config.project_dir(project["folder"]) / "thumbs"
     content: list[dict] = []
-    for n, sheet in enumerate(build_contact_sheets(items, thumbs)):
+    for n, sheet in enumerate(build_contact_sheets([i for i in items if not i.get("speech")], thumbs)):
         content.append({"type": "text", "text": f"Contact sheet {n + 1}:"})
         content.append(_img_block(sheet))
     if reference and reference.get("frames"):
@@ -354,7 +384,8 @@ def make_plan(project: dict, prompt: str, settings: dict, reference: dict | None
         slim = {k: previous.get(k) for k in ("title", "look", "vignette", "grain", "intensity", "notes",
                                              "before_after_labels")}
         slim["shots"] = [{k: s.get(k) for k in ("id", "duration", "speed", "ramp", "start_offset", "motion",
-                                                 "transition", "effect", "strength", "color", "text", "text_position",
+                                                 "transition", "effect", "strength", "color", "text", "text_position", "cutaways",
+                                                 "speech_from", "speech_dur", "voice",
                                                  "before_after_with") if s.get(k) not in (None, "")}
                          for s in previous.get("shots", [])]
         text += ("\n\nCURRENT PLAN (already rendered and reviewed):\n" + json.dumps(slim, ensure_ascii=False)
@@ -376,6 +407,26 @@ def make_plan(project: dict, prompt: str, settings: dict, reference: dict | None
 def fallback_plan(items: list[dict], prompt: str, settings: dict, beats: dict | None,
                   reference: dict | None) -> dict:
     """Keyword-driven planner used when no API key is set. It cannot see the images."""
+    spoken = [i for i in items if i.get("speech")]
+    if spoken:   # talking video: the phrases in the order they were said, B-roll in between
+        tl = settings.get("length") or "auto"
+        target = float(tl) if str(tl).replace(".", "").isdigit() else 45.0
+        broll = [i for i in items if not i.get("speech")]
+        shots, t, b = [], 0.0, 0
+        for k, sp in enumerate(spoken):
+            d = sp["end"] - sp["start"]
+            if t + d > target and shots:
+                break
+            sh = {"id": sp["id"], "transition": "cut"}
+            if broll and d > 2.4 and k % 2 == 1:
+                sh["cutaways"] = [{"id": broll[b % len(broll)]["id"], "at": round(d * 0.35, 2), "duration": round(min(2.0, d * 0.4), 2)}]
+                b += 1
+            shots.append(sh)
+            t += d
+        return {"title": "Talking edit", "look": "natural", "vignette": False, "grain": False,
+                "notes": "Built without Claude: the spoken phrases in their original order, with some B-roll over the voice. "
+                         "Add an API key for an edit that picks the best lines and matches the images to what is said.",
+                "shots": shots}
     p = prompt.lower()
     fast = bool(re.search(r"fast|dynamic|hype|energ|tiktok|reel|quick|rapide|dynami", p))
     slow = bool(re.search(r"cinematic|calm|slow|chill|smooth|cin[ée]ma|lent", p))
@@ -440,17 +491,79 @@ def _num(v, default, lo, hi):
         return default
 
 
+def expand_speech(shots: list[dict], by_id: dict) -> list[dict]:
+    """Turn SPEECH shots with cutaways into a flat list: pieces of the speaker (speech_from/speech_dur)
+    and cutaways that carry the voice underneath (voice = {seg, from}). Flat lists pass through."""
+    out = []
+    for raw in shots:
+        it = by_id.get(str(raw.get("id", "")).strip())
+        if not (it and it.get("speech")) or "speech_from" in raw:
+            out.append(raw)
+            continue
+        total = it["end"] - it["start"]
+        cuts = []
+        for c in raw.get("cutaways") or []:
+            ci = by_id.get(str(c.get("id", "")).strip())
+            if not ci or ci.get("speech"):
+                continue
+            a = _num(c.get("at"), 0.0, 0.0, total)
+            d = _num(c.get("duration"), 1.2, 0.3, total)
+            cuts.append((a, min(total, a + d), c))
+        cuts.sort(key=lambda x: x[0])
+        base = {k: v for k, v in raw.items() if k != "cutaways"}
+        t, first = 0.0, True
+        for a, b, c in cuts:
+            a = max(a, t)
+            if b - a < 0.3:
+                continue
+            if a - t >= 0.25:
+                out.append(dict(base, speech_from=round(t, 3), speech_dur=round(a - t, 3),
+                                **({} if first else {"transition": "cut", "text": ""})))
+                first = False
+            out.append({"id": c["id"], "motion": c.get("motion") or "none", "duration": round(b - a, 3),
+                        "transition": base.get("transition", "cut") if first else "cut",
+                        "voice": {"seg": it["id"], "from": round(a, 3)}})
+            first = False
+            t = b
+        if total - t >= 0.25 or first:
+            out.append(dict(base, speech_from=round(t, 3), speech_dur=round(total - t, 3),
+                            **({} if first else {"transition": "cut", "text": ""})))
+        elif out and t < total:   # a sliver left: let the last cutaway carry it
+            out[-1]["duration"] = round(out[-1]["duration"] + (total - t), 3)
+    return out
+
+
 def normalize_plan(plan: dict, project: dict, settings: dict, beats: dict | None) -> dict:
     """Resolve IDs to files and make every shot something the renderer can deliver."""
     by_id = {i["id"]: i for i in project["items"]}
     fps = config.FPS
     out_shots = []
     warnings = []
-    for raw in plan.get("shots", []):
+    for raw in expand_speech(plan.get("shots", []), by_id):
         it = by_id.get(str(raw.get("id", "")).strip())
         if not it:
             warnings.append(f"Skipped unknown shot id {raw.get('id')!r}.")
             continue
+        if it.get("speech"):   # the speaker: fixed length, real speed, with its sound
+            total = it["end"] - it["start"]
+            f0 = _num(raw.get("speech_from"), 0.0, 0.0, max(0.0, total - 0.1))
+            d = _num(raw.get("speech_dur"), total - f0, 0.1, total - f0)
+            s = {"id": it["id"], "kind": "video", "path": it["path"], "name": it["name"],
+                 "luma": it.get("luma", 0.45), "thumb": it.get("thumb"), "duration": d, "lock": True,
+                 "motion": raw.get("motion") if raw.get("motion") in MOTIONS else "none",
+                 "transition": raw.get("transition") if raw.get("transition") in TRANSITIONS else "cut",
+                 "effect": raw.get("effect") if raw.get("effect") in ("none", "rgb_split", "glitch") else "none",
+                 "strength": raw.get("strength") if raw.get("strength") in STRENGTHS else None,
+                 "color": norm_color(raw.get("color")),
+                 "text": str(raw.get("text") or "").strip()[:60],
+                 "text_position": raw.get("text_position") if raw.get("text_position") in ("top", "center", "bottom") else "bottom",
+                 "speed": 1.0, "ramp": "none", "hdr": bool(it.get("hdr")), "min_speed": 1.0,
+                 "src_in": round(it["start"] + f0, 3), "speech_from": round(f0, 3), "speech_dur": round(d, 3),
+                 "audio": {"path": it["path"], "src_in": round(it["start"] + f0, 3)}, "said": it.get("text", "")}
+            out_shots.append(s)
+            continue
+        voice = raw.get("voice") if isinstance(raw.get("voice"), dict) else None
+        seg = by_id.get(str((voice or {}).get("seg", ""))) if voice else None
         s = {"id": it["id"], "kind": it["kind"], "path": it["path"], "name": it["name"],
              "luma": it.get("luma", 0.45), "thumb": it.get("thumb"),
              "duration": _num(raw.get("duration"), 1.0, 0.15, 8.0),
@@ -473,6 +586,13 @@ def normalize_plan(plan: dict, project: dict, settings: dict, beats: dict | None
                           "src_in": partner.get("start", 0.0)}
             s["duration"] = max(2.4, s["duration"])
             s["speed"], s["ramp"], s["effect"] = 1.0, "none", "none"
+        if seg and seg.get("speech"):   # B-roll over the voice: length fixed by the speech underneath
+            f0 = _num(voice.get("from"), 0.0, 0.0, seg["end"] - seg["start"])
+            s["lock"] = True
+            s["voice"] = {"seg": seg["id"], "from": round(f0, 3)}
+            s["audio"] = {"path": seg["path"], "src_in": round(seg["start"] + f0, 3)}
+            s["effect"] = "none" if s["effect"] == "freeze" else s["effect"]
+            s.pop("after", None)
         if it["kind"] == "video":
             s["hdr"] = bool(it.get("hdr"))
             src_fps = it.get("fps") or 30.0
@@ -486,7 +606,7 @@ def normalize_plan(plan: dict, project: dict, settings: dict, beats: dict | None
             s["src_in"] = round(it["start"] + off, 3)
             avail = max(0.0, it["src_duration"] - s["src_in"] - 0.08)
             cost = s["speed"] * (RAMP_COST if s["ramp"] != "none" else 1.0)
-            if "after" not in s and s["duration"] * cost > avail:
+            if "after" not in s and not s.get("lock") and s["duration"] * cost > avail:
                 s["duration"] = avail / cost
             if s["duration"] < 0.15:
                 warnings.append(f"Dropped {it['id']}: not enough footage.")
@@ -504,6 +624,9 @@ def normalize_plan(plan: dict, project: dict, settings: dict, beats: dict | None
         phase = (beats["first_beat"] - origin) % step
         t = 0.0
         for s in out_shots:
+            if s.get("lock"):   # speech keeps its natural timing
+                t += s["duration"]
+                continue
             end = t + s["duration"]
             snapped = phase + round((end - phase) / step) * step
             while snapped - t < 0.15:
@@ -531,6 +654,10 @@ def normalize_plan(plan: dict, project: dict, settings: dict, beats: dict | None
               "intensity": plan.get("intensity") if plan.get("intensity") in STRENGTHS else "medium",
               "notes": str(plan.get("notes") or ""), "planner": plan.get("planner", ""),
               "before_after_labels": labels,
+              "caption": str(plan.get("caption") or "").strip()[:2200],
+              "hashtags": [h.strip().lstrip("#").replace(" ", "")[:40] for h in (plan.get("hashtags") or [])
+                           if isinstance(h, str) and h.strip()][:20],
+              "cover": plan.get("cover") if isinstance(plan.get("cover"), dict) else {},
               "shots": out_shots, "warnings": warnings, "aspect": settings["aspect"],
               "duration": round(t_frames / fps, 3)}
     return result

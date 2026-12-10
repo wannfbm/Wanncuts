@@ -44,6 +44,11 @@ TOOL = {
                 },
             },
             "notes": {"type": "string", "description": "2-3 sentences: what you added and why."},
+            "caption": {"type": "string", "description": "A ready-to-post Instagram/TikTok caption for this video (1-3 short lines, in the language of the user's prompt, at most 2 emojis, end with a call to action if it fits)."},
+            "hashtags": {"type": "array", "items": {"type": "string"}, "description": "8-15 relevant hashtags without the # sign, mixing broad and niche/local ones."},
+            "cover": {"type": "object", "description": "Cover image (thumbnail) for the post.",
+                      "properties": {"at": {"type": "number", "description": "Second in the final video with the most striking frame."},
+                                     "title": {"type": "string", "description": "2-5 word title drawn big on the cover, in the language of the prompt."}}},
         },
         "required": ["look", "shots", "notes"],
     },
@@ -179,7 +184,11 @@ def normalize(raw: dict, an: dict) -> dict:
             "vignette": bool(raw.get("vignette")), "grain": bool(raw.get("grain")),
             "original_sound": "mute" if raw.get("original_sound") == "mute" else "keep",
             "shots": [shots[k] for k in sorted(shots)], "notes": str(raw.get("notes") or ""),
-            "planner": raw.get("planner", "")}
+            "planner": raw.get("planner", ""),
+            "caption": str(raw.get("caption") or "").strip()[:2200],
+            "hashtags": [h.strip().lstrip("#").replace(" ", "")[:40] for h in (raw.get("hashtags") or [])
+                         if isinstance(h, str) and h.strip()][:20],
+            "cover": raw.get("cover") if isinstance(raw.get("cover"), dict) else {}}
 
 
 def _gate(a: float, b: float, var: str) -> str:

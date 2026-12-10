@@ -138,6 +138,7 @@
 <header>
   <div class="brand">Wann<span>Cuts</span></div>
   <button id="btnSettings"><span class="keydot" id="keydot"></span>Settings</button>
+    <button id="btnQuit" title="Close WannCuts (it keeps running in the background until you quit)">Quit</button>
 </header>
 
 <main>
@@ -158,6 +159,10 @@
     <div class="field" style="margin-top:14px">
       <label for="cullPrompt">What should the cull look for? (optional, needs an API key)</label>
       <textarea id="cullPrompt" style="min-height:64px" placeholder="Before and after of the wheels: the same wheel dirty, then clean. Foam shots, the pressure washer, Jul's face, the final reveal of the whole car."></textarea>
+      <div class="row" style="gap:10px;margin-top:10px;align-items:center">
+        <label class="chk" style="margin:0"><input type="checkbox" id="listenSpeech"> Listen to what's said in the videos (for talking videos: the edit is built around the best lines, with B-roll over the voice)</label>
+        <select id="speechLang" aria-label="Spoken language" style="width:auto"><option value="fr">Français</option><option value="en">English</option><option value="auto">Auto</option></select>
+      </div>
       <div class="hint" style="margin-top:6px">Leave empty to keep the sharpest, best exposed shots. With a description, Claude looks at every shot and keeps what your edit needs, tags each one, and pairs matching before/after shots.</div>
     </div>
     <div id="cullArea" hidden>
@@ -196,6 +201,13 @@
         <div class="row" style="gap:6px"><select id="edBrand" class="brandSel" style="width:auto;min-width:180px"><option value="">None</option></select><button class="brandManage" type="button">Manage brands…</button></div></div>
       <div class="field" style="margin:0"><label>Also export in</label>
         <div class="row" style="gap:12px"><label class="chk" style="margin:0"><input type="checkbox" class="edXf" value="9:16"> 9:16</label><label class="chk" style="margin:0"><input type="checkbox" class="edXf" value="4:5"> 4:5</label><label class="chk" style="margin:0"><input type="checkbox" class="edXf" value="1:1"> 1:1</label><label class="chk" style="margin:0"><input type="checkbox" class="edXf" value="16:9"> 16:9</label></div></div>
+    </div>
+    <div class="row brandrow">
+      <div class="field" style="margin:0"><label for="styleSel">Style preset</label>
+        <div class="row" style="gap:6px"><select id="styleSel" style="width:auto;min-width:180px"><option value="">None</option></select>
+          <button type="button" id="styleDel" title="Delete this style preset" aria-label="Delete the selected style preset" hidden>✕</button></div></div>
+      <div class="field" style="margin:0"><label for="variations">How many takes</label>
+        <select id="variations" style="width:auto"><option value="1">1 edit</option><option value="2">2 different takes</option><option value="3">3 different takes</option></select></div>
     </div>
     <div class="opts2">
       <div class="field"><label>Reference video for pacing and feel (optional): file or link</label>
@@ -238,9 +250,20 @@
             <button class="primary" id="btnRevise">Apply changes</button>
             <button id="btnLive" hidden aria-pressed="false" title="Play the video without burned subtitles and draw your edited subtitles on top, exactly as they will be burned">Live preview</button>
             <button id="btnHand">Edit shots by hand</button>
+            <button id="btnSaveStyle" title="Remember how this edit is cut (look, pacing, transitions, effects) to reuse it">Save this style</button>
             <button id="btnAddSubs">Add subtitles</button>
             <select id="subLang3" aria-label="Subtitle language" style="width:auto"><option value="fr">FR</option><option value="en">EN</option><option value="auto">Auto</option></select>
             <button id="btnOpen">Open folder</button>
+          </div>
+          <div id="postBox" hidden>
+            <div class="row" style="gap:12px;align-items:flex-start;margin-top:14px">
+              <a id="coverLink" target="_blank" title="Open the cover image"><img id="coverImg" alt="Cover image" style="width:92px;border-radius:8px;display:block"></a>
+              <div style="flex:1;min-width:0">
+                <label for="captionTxt" style="font-size:14px;color:var(--text);font-weight:600">Caption for the post</label>
+                <textarea id="captionTxt" style="min-height:84px;font-size:13px"></textarea>
+                <div class="row" style="margin-top:6px;gap:8px"><button id="btnCopyCap" type="button">Copy caption + hashtags</button><span class="hint" id="copyOk" style="margin:0" hidden>Copied</span></div>
+              </div>
+            </div>
           </div>
           <div class="hint" id="histBox" hidden></div>
           <div class="hint" id="resHint"></div>
@@ -409,7 +432,7 @@ function renderProject() {
   const s = project.stats;
   $("cullArea").hidden = false;
   const np = (project.pairs || []).length;
-  $("stats").innerHTML = `Found <b>${s.photos_found}</b> photos and <b>${s.videos_found}</b> videos. Kept <b>${project.items.filter(i => i.keep && i.kind === "photo").length}</b> photos and <b>${project.items.filter(i => i.keep && i.kind === "video").length}</b> video moments.` + (project.cull_prompt ? ` Picked for your description` + (np ? `, with <b>${np}</b> before/after pair${np > 1 ? "s" : ""}.` : ".") : "");
+  $("stats").innerHTML = `Found <b>${s.photos_found}</b> photos and <b>${s.videos_found}</b> videos. Kept <b>${project.items.filter(i => i.keep && i.kind === "photo").length}</b> photos and <b>${project.items.filter(i => i.keep && i.kind === "video" && !i.speech).length}</b> video moments.` + (project.items.some(i => i.speech) ? ` Heard <b>${project.items.filter(i => i.speech).length}</b> spoken phrases (blue SPEECH tiles: click one to leave it out).` : "") + (project.cull_prompt ? ` Picked for your description` + (np ? `, with <b>${np}</b> before/after pair${np > 1 ? "s" : ""}.` : ".") : "");
   if (project.cull_missing) $("stats").insertAdjacentHTML("beforeend", `<br><span style="color:var(--bad)"></span>`), $("stats").lastChild.textContent = "Not found: " + project.cull_missing;
   if (project.cull_prompt && !$("cullPrompt").value.trim()) $("cullPrompt").value = project.cull_prompt;
   const g = $("grid"); g.innerHTML = "";
@@ -423,7 +446,7 @@ function renderProject() {
     img.loading = "lazy";
     img.src = "/thumb?folder=" + encodeURIComponent(project.folder) + "&name=" + encodeURIComponent(it.thumb);
     d.appendChild(img);
-    d.insertAdjacentHTML("beforeend", `<span class="id">${it.id}</span>` + (it.kind === "video" ? `<span class="vid">VIDEO</span>` : "") + (!it.keep && it.reason ? `<span class="why"></span>` : "") + (it.keep && it.tag ? `<span class="tag"></span>` : ""));
+    d.insertAdjacentHTML("beforeend", `<span class="id">${it.id}</span>` + (it.speech ? `<span class="vid" style="background:#2b6cb0">SPEECH</span>` : it.kind === "video" ? `<span class="vid">VIDEO</span>` : "") + (!it.keep && it.reason ? `<span class="why"></span>` : "") + (it.keep && it.tag ? `<span class="tag"></span>` : ""));
     if (!it.keep && it.reason) d.querySelector(".why").textContent = it.reason;
     if (it.keep && it.tag) { d.querySelector(".tag").textContent = it.tag; d.title += "  " + it.tag; }
     d.onclick = async () => {
@@ -449,7 +472,8 @@ $("btnMusic").onclick = () => browse("audio", "music");
 
 $("btnCull").onclick = async () => {
   showErr("err1", "");
-  try { await api("/api/cull", { folder: $("folder").value.trim(), cull_prompt: $("cullPrompt").value.trim() }); watchJob(() => loadProject(), "err1"); }
+  try { await api("/api/cull", { folder: $("folder").value.trim(), cull_prompt: $("cullPrompt").value.trim(),
+      speech: $("listenSpeech").checked, speech_lang: $("speechLang").value }); watchJob(() => loadProject(), "err1"); }
   catch (e) { showErr("err1", e.message); }
 };
 
@@ -636,7 +660,13 @@ function renderEditor() {
     }
     cell(shotCell);
     const len = document.createElement("input"); len.type = "number"; len.step = "0.1"; len.min = "0.2"; len.max = "8"; len.value = r.duration; len.setAttribute("aria-label", "Length of shot " + (k + 1) + " in seconds");
-    len.oninput = () => { r.duration = parseFloat(len.value) || r.duration; touch(); }; cell(len);
+    len.oninput = () => { r.duration = parseFloat(len.value) || r.duration; touch(); };
+    if (r.lock) { len.disabled = true; len.title = "Set by the speech underneath"; }
+    const lenCell = [len];
+    if (r.voice || r.speech_from != null) {
+      const ic = document.createElement("span"); ic.textContent = " 🔊"; ic.title = r.said ? "Says: " + r.said : "Voice continues under this shot"; lenCell.push(ic);
+    }
+    cell(lenCell);
     const spd = document.createElement("input"); spd.type = "number"; spd.step = "0.25"; spd.min = "0.25"; spd.max = "8"; spd.value = r.speed || 1; spd.disabled = r.kind !== "video" || !!r.after; spd.setAttribute("aria-label", "Speed of shot " + (k + 1));
     spd.oninput = () => { r.speed = parseFloat(spd.value) || 1; touch(); }; cell(spd);
     for (const [key, opts, lab] of [["motion", ed.options.motion, "Move"], ["transition", ed.options.transition, "Transition"], ["effect", ed.options.effect, "Effect"]]) {
@@ -717,6 +747,27 @@ $("bkSave").onclick = async () => {
     document.querySelectorAll(".brandSel").forEach(sel => { if (!sel.value) sel.value = r.brand.name; });
   } catch (e) { showErr("bkErr", e.message); }
 };
+// ---- style presets ----
+async function loadStyles(sel) {
+  try {
+    const r = await api("/api/styles"), cur = sel ?? $("styleSel").value;
+    $("styleSel").innerHTML = '<option value="">None</option>' + r.styles.map(s => `<option>${s.name.replace(/</g, "&lt;")}</option>`).join("");
+    $("styleSel").value = r.styles.some(s => s.name === cur) ? cur : "";
+    $("styleDel").hidden = !$("styleSel").value;
+  } catch (e) {}
+}
+$("styleSel").onchange = () => { $("styleDel").hidden = !$("styleSel").value; };
+$("styleDel").onclick = async () => {
+  const n = $("styleSel").value; if (!n || !confirm(`Delete the style preset "${n}"?`)) return;
+  await api("/api/styles/delete", { name: n }); loadStyles("");
+};
+$("btnSaveStyle").onclick = async () => {
+  const name = prompt("Name for this style (for example: Hype car wash):", ""); if (!name) return;
+  const note = prompt("Optional note about what you like in it (for example: fast cuts on the beat, whips between scenes):", "") || "";
+  try { await api("/api/styles/save", { name, note }); await loadStyles(name); showErr("err3", ""); $("resHint").textContent = `Style "${name}" saved. Pick it in "Style preset" before making a new edit.`; }
+  catch (e) { showErr("err3", e.message); }
+};
+loadStyles();
 const xf = cls => [...document.querySelectorAll("." + cls + ":checked")].map(c => c.value);
 loadBrands();
 
@@ -732,10 +783,17 @@ function showVersion(v, quiet) {
   else { $("player").removeAttribute("src"); $("player").load(); }
   const isSubs = v.kind === "subs";
   $("tableWrap").hidden = isSubs; $("cueBox").hidden = !isSubs; $("modWrap").hidden = isSubs;
-  $("btnAddSubs").hidden = isSubs; $("subLang3").hidden = isSubs; $("btnHand").hidden = v.kind !== "edit";
+  $("btnAddSubs").hidden = isSubs; $("subLang3").hidden = isSubs; $("btnHand").hidden = v.kind !== "edit"; $("btnSaveStyle").hidden = v.kind !== "edit";
   if (v.kind !== "edit") $("editorBox").hidden = true; $("btnLive").hidden = !(isSubs && v.source_ok);
   $("btnRevise").textContent = isSubs ? "Apply subtitle changes" : "Apply changes";
   showErr("warn", ""); showErr("err3", "");
+  const hasPost = !!(v.cover || v.caption || (v.hashtags && v.hashtags.length));
+  $("postBox").hidden = !hasPost || v.kind === "subs";
+  if (hasPost) {
+    $("coverImg").hidden = !v.cover; $("coverLink").hidden = !v.cover;
+    if (v.cover) { const u = "/media?path=" + encodeURIComponent(v.cover) + "&t=" + Date.now(); $("coverImg").src = u; $("coverLink").href = u; }
+    $("captionTxt").value = (v.caption || "") + (v.hashtags && v.hashtags.length ? "\n\n" + v.hashtags.map(t => "#" + t).join(" ") : "");
+  }
   const exTxt = v.extras && v.extras.length ? " · also saved: " + v.extras.join(", ") : "";
   const costTxt = v.claude_cost != null ? ` · Claude cost: $${v.claude_cost < 0.01 ? v.claude_cost.toFixed(3) : v.claude_cost.toFixed(2)}`
     : (v.claude_tokens ? ` · Claude: ${v.claude_tokens[0] + v.claude_tokens[1]} tokens` : "");
@@ -792,7 +850,7 @@ $("btnMake").onclick = () => {
     aspect: $("aspect").value, length: $("length").value, framing: $("framing").value,
     reference: $("reference").value.trim(), music: $("music").value.trim(), music_start: $("musicStart").value,
     clip_sound: $("clipSound").value, audio_fix: $("audioFix").checked ? "on" : "off",
-    brand: $("edBrand").value, extra_formats: xf("edXf") }, "err2");
+    brand: $("edBrand").value, extra_formats: xf("edXf"), style: $("styleSel").value, variations: $("variations").value }, "err2");
 };
 $("btnRevise").onclick = () => {
   if (!ver) return;
@@ -804,6 +862,10 @@ async function selectVersion(k) {
   try { showVersion(await api("/api/version/select", { index: k }), true); } catch (e) { showErr("err3", e.message); }
 }
 $("verSel").onchange = () => selectVersion(+$("verSel").value);
+$("btnCopyCap").onclick = async () => {
+  try { await navigator.clipboard.writeText($("captionTxt").value); } catch (e) { $("captionTxt").select(); document.execCommand("copy"); }
+  $("copyOk").hidden = false; setTimeout(() => { $("copyOk").hidden = true; }, 1500);
+};
 $("btnUndo").onclick = () => { if (ver && ver.cur > 0) selectVersion(ver.cur - 1); };
 $("btnAddSubs").onclick = () => runJob("/api/version/subtitle", { language: $("subLang3").value, style: $("subStyle").value }, "err3");
 $("btnOpen").onclick = () => api("/api/open", {}).catch(e => showErr("err3", e.message));
@@ -835,6 +897,11 @@ const dlg = $("dlg");
 $("btnSettings").onclick = async () => { try { await loadState(); } catch (e) {} dlg.showModal(); };
 $("lnkSettings").onclick = e => { e.preventDefault(); dlg.showModal(); };
 $("btnDlgCancel").onclick = () => dlg.close();
+$("btnQuit").onclick = async () => {
+  if (!confirm("Quit WannCuts? Your projects are saved. Start it again with WannCuts.vbs (or run.bat).")) return;
+  try { await api("/api/quit", {}); document.body.innerHTML = "<p style='padding:40px;font:16px Inter,sans-serif;color:#e9ecf0'>WannCuts is closed. You can close this tab.</p>"; }
+  catch (e) { alert(e.message); }
+};
 $("btnUpdCheck").onclick = async () => {
   $("updLine").textContent = "Checking…";
   try { const r = await api("/api/update/check"); $("updLine").textContent = (r.version ? "Version " + r.version + ". " : "") + r.message; }

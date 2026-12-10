@@ -49,7 +49,7 @@ for /f %%h in ('git rev-parse --short HEAD') do set "HEAD=%%h"
 echo.
 echo  WannCuts is up to date (version %HEAD%). Starting it...
 echo.
-start "" "%CD%\run.bat"
+if exist "%CD%\WannCuts.vbs" (start "" wscript "%CD%\WannCuts.vbs") else (start "" "%CD%\run.bat")
 exit /b 0
 
 :fail

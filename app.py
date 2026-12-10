@@ -13,7 +13,7 @@ from pathlib import Path
 
 from flask import Flask, abort, jsonify, request, send_file
 
-from wanncuts import brand, config, cull, finish, guide, planner, render, session, subtitles, template
+from wanncuts import brand, config, cull, finish, guide, planner, render, session, styles, subtitles, template
 
 PORT = int(os.environ.get("WANNCUTS_PORT", "8765"))
 TOKEN = secrets.token_urlsafe(18)
@@ -127,7 +127,7 @@ def browse():
 
 
 def _slim(project: dict) -> dict:
-    keys = ("id", "kind", "name", "thumb", "keep", "reason", "score", "minute", "start", "end", "tag")
+    keys = ("id", "kind", "name", "thumb", "keep", "reason", "score", "minute", "start", "end", "tag", "speech", "text")
     return {"folder": project["folder"], "stats": project["stats"],
             "cull_prompt": project.get("cull_prompt", ""), "pairs": project.get("pairs", []),
             "cull_missing": project.get("cull_missing", ""),
@@ -139,6 +139,8 @@ def api_cull():
     data = request.get_json(force=True) or {}
     folder = str(data.get("folder", "")).strip().strip('"')
     brief = str(data.get("cull_prompt", "")).strip()
+    listen = bool(data.get("speech"))
+    slang = str(data.get("speech_lang") or "fr")
     if not folder or not Path(folder).is_dir():
         return jsonify({"error": "That folder does not exist."}), 400
     cfg = config.load_config()
@@ -148,10 +150,16 @@ def api_cull():
 
     def work():
         mp, ms = int(cfg["max_photos"]), int(cfg["max_segments"])
-        scale = 0.75 if brief else 1.0
+        scale = (0.5 if listen else 0.75) if brief else (0.6 if listen else 1.0)
         project = cull.cull_folder(folder, mp, ms, lambda m, f: _progress(m, f * scale))
         if brief:
-            project = guide.guided_select(project, brief, mp, ms, lambda m, f: _progress(m, 0.75 + 0.25 * f))
+            project = guide.guided_select(project, brief, mp, ms,
+                                          lambda m, f: _progress(m, scale + (0.6 - scale if listen else 1 - scale) * f))
+            cull.save_project(project)
+        if listen:
+            from wanncuts import speech
+            _progress("Loading the speech model (first use downloads it)", 0.6)
+            project = speech.add_speech_items(project, slang, lambda m, f: _progress(m, 0.6 + 0.4 * f))
             cull.save_project(project)
         config.save_config({"last_folder": folder})
         return {"folder": folder}
@@ -257,7 +265,7 @@ def _add_version(state: dict) -> dict:
 
 
 def _allow_media(state: dict) -> None:
-    for k in ("video", "source"):
+    for k in ("video", "source", "cover"):
         if state.get(k) and Path(state[k]).exists():
             MEDIA_OK.add(str(Path(state[k]).resolve()))
 
@@ -289,6 +297,8 @@ def _view() -> dict:
          "vtitle": _vtitle(st), "history": st.get("history") or [],
          "extras": [Path(x).name for x in (st.get("extras") or []) if Path(x).exists()],
          "brand": (st.get("settings") or {}).get("brand", ""),
+         "cover": st.get("cover") if st.get("cover") and Path(st["cover"]).exists() else "",
+         "caption": st.get("caption", ""), "hashtags": st.get("hashtags") or [],
          "claude_cost": st.get("claude_cost"), "claude_tokens": st.get("claude_tokens"),
          "versions": [{"n": x["n"], "kind": x["kind"], "label": KIND_LABEL[x["kind"]], "title": _vtitle(x)}
                       for x in SESSION["versions"]]}
@@ -311,6 +321,22 @@ def _view() -> dict:
                  note=st.get("note", ""), source=st["source"], crop=st.get("crop"),
                  source_ok=Path(st["source"]).exists())
     return v
+
+
+def _post_extras(plan: dict, video: str, out: Path, stem: str, duration: float) -> dict:
+    """Cover image and caption file next to the video."""
+    from wanncuts import social
+    cov = plan.get("cover") or {}
+    title = cov.get("title") or ""
+    try:
+        cp = social.make_cover(video, cov.get("at"), title, out / f"{stem}_cover.jpg", duration)
+    except Exception as e:
+        print("cover:", e)
+        cp = None
+    social.write_caption(plan, out / f"{stem}_caption.txt")
+    if cp:
+        MEDIA_OK.add(str(Path(cp).resolve()))
+    return {"cover": str(cp) if cp else "", "caption": plan.get("caption", ""), "hashtags": plan.get("hashtags", [])}
 
 
 def _rename(src: Path, dst: Path) -> Path:
@@ -381,6 +407,7 @@ def _run_edit(name: str, folder: str, prompt: str, settings: dict, ref_src: str,
     if final.name == "edit.mp4":
         _rename(out / "edit_no_music.mp4", out / f"{stem}_no_music.mp4")
     final = _rename(final, out / f"{stem}.mp4")
+    post = _post_extras(plan, str(final), out, stem, plan.get("total_duration") or plan["duration"])
     extras = []
     for k, asp in enumerate(settings.get("extra_formats") or []):
         _progress(f"Rendering the {asp} version", 0.9)
@@ -393,7 +420,7 @@ def _run_edit(name: str, folder: str, prompt: str, settings: dict, ref_src: str,
                          "prompt": prompt, "settings": settings, "ref_src": ref_src, "music": music,
                          "raw": raw, "plan": plan, "reference": reference, "bpm": beats["bpm"] if beats else None,
                          "video": str(final), "out_dir": str(out), "fcpxml": res["fcpxml"], "history": history,
-                         "extras": extras,
+                         "extras": extras, **post,
                          "used_pairs": used_pairs})
 
 
@@ -420,6 +447,8 @@ def _run_finish(name: str, video: str, prompt: str, settings: dict, music: str,
     base = _base_for_video(video)
     n, out = session.new_version_dir(base, name)
     res = finish.render(an, plan, settings, music or None, _progress, out_dir=out, out_name=session.vname(name, n))
+    post = _post_extras(plan, res["video"], Path(res["out_dir"]), session.vname(name, n),
+                        float(config.probe(res["video"]).get("duration") or an["duration"]))
     extras = []
     for asp in settings.get("extra_formats") or []:
         _progress(f"Rendering the {asp} version", 0.95)
@@ -429,7 +458,7 @@ def _run_finish(name: str, video: str, prompt: str, settings: dict, music: str,
     return _add_version({"kind": "finish", "name": name, "n": n, "base": base, "source": video, "an": an,
                          "prompt": prompt, "settings": settings, "music": music, "raw": raw, "plan": plan,
                          "size": res["size"], "video": res["video"], "out_dir": res["out_dir"], "history": history,
-                         "extras": extras})
+                         "extras": extras, **post})
 
 
 def _run_subs(name: str, video: str, language: str, style: str, quality: str, cues: list | None = None,
@@ -467,6 +496,7 @@ def _settings(data: dict) -> dict:
             "audio_fix": "off" if data.get("audio_fix") == "off" else "on",
             "brand": str(data.get("brand") or "") if brand.get(data.get("brand")) else "",
             "extra_formats": [a for a in (data.get("extra_formats") or []) if a in config.ASPECTS and a != aspect][:3],
+            "style": str(data.get("style") or "") if styles.get(data.get("style")) else "",
             "framing": "blur" if data.get("framing") == "blur" else "crop"}
 
 
@@ -498,7 +528,35 @@ def api_generate():
     settings = _settings(data)
     ref_src = str(data.get("reference") or "").strip()
     music = str(data.get("music") or "").strip().strip('"')
-    if not start_job("edit", lambda: _run_edit(name, folder, prompt, settings, ref_src, music, None, "")):
+    try:
+        nvar = max(1, min(3, int(data.get("variations") or 1)))
+    except (TypeError, ValueError):
+        nvar = 1
+    if nvar > 1 and not config.load_config().get("api_key"):
+        nvar = 1   # the built-in planner always makes the same edit
+
+    def job():
+        global _progress
+        base_progress, res = _progress, None
+        for k in range(nvar):
+            s2 = dict(settings)
+            if nvar > 1:
+                s2["variation_note"] = (f"VARIATION {k + 1} OF {nvar}: the user asked for {nvar} different takes. "
+                                        + ("Make this one your best interpretation of the prompt." if k == 0 else
+                                           "Make this one clearly different from the other takes: a different opening "
+                                           "shot, structure and pacing, and different transitions or look, while still "
+                                           "following the prompt."))
+
+                def scaled(m, f, k=k):
+                    base_progress(f"Take {k + 1} of {nvar}: {m}", (k + f) / nvar)
+                _progress = scaled
+            try:
+                res = _run_edit(name, folder, prompt, s2, ref_src, music, None, "")
+            finally:
+                _progress = base_progress
+        return res
+
+    if not start_job("edit", job):
         return _busy()
     return jsonify({"ok": True})
 
@@ -581,6 +639,30 @@ def api_update():
     subprocess.Popen(["cmd", "/c", str(bat)], cwd=str(config.APP_DIR), creationflags=0x00000010)  # new console
     threading.Timer(1.0, lambda: os._exit(0)).start()   # free the folder so it can be updated
     return jsonify({"ok": True})
+
+
+@app.get("/api/styles")
+def api_styles():
+    return jsonify({"styles": styles.list_styles()})
+
+
+@app.post("/api/styles/save")
+def api_styles_save():
+    data = request.get_json(force=True) or {}
+    st = _cur()
+    if not st or st["kind"] != "edit":
+        return jsonify({"error": "Open an edit to save its style."}), 400
+    try:
+        items = styles.save(styles.from_plan(str(data.get("name") or ""), st["plan"], st["settings"],
+                                             str(data.get("note") or "")))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"styles": items})
+
+
+@app.post("/api/styles/delete")
+def api_styles_delete():
+    return jsonify({"styles": styles.delete(str((request.get_json(force=True) or {}).get("name") or ""))})
 
 
 @app.get("/api/brands")
@@ -729,7 +811,8 @@ def _editor_data(st: dict) -> dict:
                      "motion": s.get("motion") or "none", "transition": s.get("transition", "cut"),
                      "effect": s.get("effect", "none"), "strength": s.get("strength") or "",
                      "text": s.get("text", ""), "text_position": s.get("text_position", "bottom"),
-                     "color": s.get("color"),
+                     "color": s.get("color"), "lock": bool(s.get("lock")), "said": s.get("said", ""),
+                     "speech_from": s.get("speech_from"), "speech_dur": s.get("speech_dur"), "voice": s.get("voice"),
                      "start_offset": round(max(0.0, s.get("src_in", 0.0) - it.get("start", 0.0)), 3)
                      if s["kind"] == "video" and "after" not in s else 0.0})
     pool = [{"id": i["id"], "kind": i["kind"], "thumb": i.get("thumb"), "tag": i.get("tag", "")}
@@ -758,7 +841,7 @@ def api_version_manual():
     if not isinstance(rows, list) or not rows:
         return jsonify({"error": "The edit needs at least one shot."}), 400
     keep = ("id", "duration", "speed", "ramp", "start_offset", "motion", "transition", "effect", "strength",
-            "text", "text_position", "color")
+            "text", "text_position", "color", "speech_from", "speech_dur", "voice")
     shots = []
     for r in rows:
         if not isinstance(r, dict) or not r.get("id"):
@@ -828,8 +911,39 @@ def _port_free(port: int) -> bool:
             return False
 
 
+def _running_wanncuts(port: int) -> bool:
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/ping", timeout=1.5) as r:
+            return r.read().decode().strip() == "wanncuts"
+    except Exception:
+        return False
+
+
+@app.get("/ping")
+def ping():
+    return "wanncuts"
+
+
+@app.post("/api/quit")
+def api_quit():
+    if JOB.get("running"):
+        return jsonify({"error": "A task is still running. Wait for it to finish first."}), 409
+    threading.Timer(0.5, lambda: os._exit(0)).start()
+    return jsonify({"ok": True})
+
+
 def main() -> None:
     config.WORK_DIR.mkdir(exist_ok=True)
+    if sys.stdout is None or sys.stderr is None:   # started without a window (WannCuts.vbs): log to a file
+        log = open(config.WORK_DIR / "wanncuts.log", "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = log
+    for p in range(PORT, PORT + 40):   # already running? just reopen the page
+        if not _port_free(p) and _running_wanncuts(p):
+            if not os.environ.get("WANNCUTS_NO_BROWSER"):
+                webbrowser.open(f"http://127.0.0.1:{p}/")
+            print(f"WannCuts is already running at http://127.0.0.1:{p}/")
+            return
     port = next((p for p in range(PORT, PORT + 40) if _port_free(p)), PORT)
     url = f"http://127.0.0.1:{port}/"
     if port != PORT:
