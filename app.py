@@ -13,7 +13,7 @@ from pathlib import Path
 
 from flask import Flask, abort, jsonify, request, send_file
 
-from wanncuts import config, cull, finish, guide, planner, render, session, subtitles, template
+from wanncuts import brand, config, cull, finish, guide, planner, render, session, subtitles, template
 
 PORT = int(os.environ.get("WANNCUTS_PORT", "8765"))
 TOKEN = secrets.token_urlsafe(18)
@@ -101,6 +101,8 @@ root = tk.Tk(); root.withdraw(); root.attributes('-topmost', True)
 kind = sys.argv[1]
 if kind == 'folder':
     p = filedialog.askdirectory(title='Choose the folder with your photos and videos')
+elif kind == 'image':
+    p = filedialog.askopenfilename(title='Choose the logo (a PNG with a transparent background looks best)', filetypes=[('Images', '*.png *.jpg *.jpeg *.webp *.svg'), ('All files', '*.*')])
 elif kind == 'video':
     p = filedialog.askopenfilename(title='Choose a video', filetypes=[('Video', '*.mp4 *.mov *.m4v *.mkv *.webm *.avi'), ('All files', '*.*')])
 else:
@@ -112,7 +114,7 @@ sys.stdout.buffer.write((p or '').encode('utf-8'))
 @app.post("/api/browse")
 def browse():
     kind = (request.get_json(force=True) or {}).get("kind", "folder")
-    if kind not in ("folder", "video", "audio"):
+    if kind not in ("folder", "video", "audio", "image"):
         abort(400)
     try:
         p = subprocess.run([sys.executable, "-c", _DIALOG, kind], capture_output=True, timeout=600)
@@ -285,6 +287,8 @@ def _view() -> dict:
     v = {"n": st["n"], "name": st["name"], "kind": st["kind"], "label": KIND_LABEL[st["kind"]],
          "video": st.get("video", ""), "out_dir": st["out_dir"], "cur": SESSION["cur"],
          "vtitle": _vtitle(st), "history": st.get("history") or [],
+         "extras": [Path(x).name for x in (st.get("extras") or []) if Path(x).exists()],
+         "brand": (st.get("settings") or {}).get("brand", ""),
          "claude_cost": st.get("claude_cost"), "claude_tokens": st.get("claude_tokens"),
          "versions": [{"n": x["n"], "kind": x["kind"], "label": KIND_LABEL[x["kind"]], "title": _vtitle(x)}
                       for x in SESSION["versions"]]}
@@ -377,10 +381,19 @@ def _run_edit(name: str, folder: str, prompt: str, settings: dict, ref_src: str,
     if final.name == "edit.mp4":
         _rename(out / "edit_no_music.mp4", out / f"{stem}_no_music.mp4")
     final = _rename(final, out / f"{stem}.mp4")
+    extras = []
+    for k, asp in enumerate(settings.get("extra_formats") or []):
+        _progress(f"Rendering the {asp} version", 0.9)
+        s2 = dict(settings, aspect=asp)
+        p2 = planner.normalize_plan(raw, project, s2, beats)
+        sub = out / ("format_" + asp.replace(":", "x"))
+        r2 = render.render_plan(p2, project, sub, s2, music or None, lambda m, f: _progress(f"{asp}: {m}", 0.9))
+        extras.append(str(_rename(Path(r2["video"]), out / f"{stem}_{asp.replace(':', 'x')}.mp4")))
     return _add_version({"kind": "edit", "name": name, "n": n, "base": folder, "folder": folder,
                          "prompt": prompt, "settings": settings, "ref_src": ref_src, "music": music,
                          "raw": raw, "plan": plan, "reference": reference, "bpm": beats["bpm"] if beats else None,
                          "video": str(final), "out_dir": str(out), "fcpxml": res["fcpxml"], "history": history,
+                         "extras": extras,
                          "used_pairs": used_pairs})
 
 
@@ -407,9 +420,16 @@ def _run_finish(name: str, video: str, prompt: str, settings: dict, music: str,
     base = _base_for_video(video)
     n, out = session.new_version_dir(base, name)
     res = finish.render(an, plan, settings, music or None, _progress, out_dir=out, out_name=session.vname(name, n))
+    extras = []
+    for asp in settings.get("extra_formats") or []:
+        _progress(f"Rendering the {asp} version", 0.95)
+        r2 = finish.render(an, plan, dict(settings, aspect=asp), music or None, lambda m, f: None,
+                           out_dir=out, out_name=session.vname(name, n) + "_" + asp.replace(":", "x"))
+        extras.append(r2["video"])
     return _add_version({"kind": "finish", "name": name, "n": n, "base": base, "source": video, "an": an,
                          "prompt": prompt, "settings": settings, "music": music, "raw": raw, "plan": plan,
-                         "size": res["size"], "video": res["video"], "out_dir": res["out_dir"], "history": history})
+                         "size": res["size"], "video": res["video"], "out_dir": res["out_dir"], "history": history,
+                         "extras": extras})
 
 
 def _run_subs(name: str, video: str, language: str, style: str, quality: str, cues: list | None = None,
@@ -445,6 +465,8 @@ def _settings(data: dict) -> dict:
     return {"aspect": aspect, "length": length, "music_start": ms,
             "clip_sound": "keep" if data.get("clip_sound") == "keep" else "off",
             "audio_fix": "off" if data.get("audio_fix") == "off" else "on",
+            "brand": str(data.get("brand") or "") if brand.get(data.get("brand")) else "",
+            "extra_formats": [a for a in (data.get("extra_formats") or []) if a in config.ASPECTS and a != aspect][:3],
             "framing": "blur" if data.get("framing") == "blur" else "crop"}
 
 
@@ -455,7 +477,10 @@ def _finish_settings(data: dict) -> dict:
         ms = 0.0
     return {"aspect": data.get("aspect") if data.get("aspect") in config.ASPECTS else "keep",
             "framing": "blur" if data.get("framing") == "blur" else "crop", "music_start": ms,
-            "audio_fix": "off" if data.get("audio_fix") == "off" else "on"}
+            "audio_fix": "off" if data.get("audio_fix") == "off" else "on",
+            "brand": str(data.get("brand") or "") if brand.get(data.get("brand")) else "",
+            "extra_formats": [a for a in (data.get("extra_formats") or []) if a in config.ASPECTS
+                              and a != data.get("aspect")][:3]}
 
 
 def _busy():
@@ -556,6 +581,37 @@ def api_update():
     subprocess.Popen(["cmd", "/c", str(bat)], cwd=str(config.APP_DIR), creationflags=0x00000010)  # new console
     threading.Timer(1.0, lambda: os._exit(0)).start()   # free the folder so it can be updated
     return jsonify({"ok": True})
+
+
+@app.get("/api/brands")
+def api_brands():
+    return jsonify({"brands": brand.list_brands(), "positions": brand.POSITIONS})
+
+
+@app.post("/api/brands/save")
+def api_brands_save():
+    data = request.get_json(force=True) or {}
+    try:
+        b = brand.save(data.get("brand") or {}, data.get("logo_src") or None, data.get("old_name") or None)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"error": f"Could not save the brand: {e}"}), 400
+    return jsonify({"brand": b, "brands": brand.list_brands()})
+
+
+@app.post("/api/brands/delete")
+def api_brands_delete():
+    brand.delete(str((request.get_json(force=True) or {}).get("name") or ""))
+    return jsonify({"brands": brand.list_brands()})
+
+
+@app.get("/brandlogo")
+def api_brands_logo():
+    b = brand.get(request.args.get("name"))
+    if not b or not b.get("logo") or not Path(b["logo"]).exists():
+        abort(404)
+    return send_file(b["logo"])
 
 
 @app.get("/api/session")

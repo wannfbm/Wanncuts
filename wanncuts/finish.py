@@ -186,6 +186,30 @@ def _gate(a: float, b: float, var: str) -> str:
     return f"gte({var},{a:.3f})*lt({var},{b:.3f})"
 
 
+def _subject_track(an: dict, crop) -> tuple[str, str]:
+    """Per-shot subject position as ffmpeg expressions of t (crop x/y centre, 0..1)."""
+    from . import focus
+    W, H = an["w"], an["h"]
+    cache = Path(an["work"])
+    xs, ys = [], []
+    for s in an["shots"]:
+        a, b = (float(s["start"]), float(s["end"])) if isinstance(s, dict) else (float(s[0]), float(s[1]))
+        cx, cy = focus.shot_center({"path": an["video"], "kind": "video", "src_in": a,
+                                    "duration": max(0.3, b - a), "speed": 1.0}, cache)
+        if crop:   # source coordinates -> coordinates inside the cropped picture
+            cx = min(1.0, max(0.0, (cx * W - crop[2]) / crop[0]))
+            cy = min(1.0, max(0.0, (cy * H - crop[3]) / crop[1]))
+        xs.append((a, b, cx))
+        ys.append((a, b, cy))
+
+    def expr(vals):
+        e = "0.5"
+        for a, b, v in reversed(vals):
+            e = f"if(between(t,{a:.3f},{b:.3f}),{v:.3f},{e})"
+        return e
+    return expr(xs), expr(ys)
+
+
 def render(an: dict, plan: dict, settings: dict, music: str | None, progress,
            out_dir: Path | None = None, out_name: str | None = None) -> dict:
     src = Path(an["video"])
@@ -208,7 +232,12 @@ def render(an: dict, plan: dict, settings: dict, music: str | None, progress,
     head = "[0:v]" + ",".join((_hdr_chain() if an["hdr"] else []) + ([f"crop={crop[0]}:{crop[1]}:{crop[2]}:{crop[3]}"] if crop else [])
                               + [f"fps={fps}", "setpts=PTS-STARTPTS"]) + "[g0]"
     blur = settings.get("framing") == "blur" and _needs_blur(an["w"], an["h"], w, h)
-    graph = [head, _geometry(gw, gh, "blur" if blur else "crop")]
+    center = (0.5, 0.5)
+    sw, sh = (crop[0], crop[1]) if crop else (an["w"], an["h"])
+    if not blur and abs((sw / sh) - (w / h)) / (w / h) > 0.15:   # reframing: follow the subject shot by shot
+        progress("Finding the subject in each shot", 0.3)
+        center = _subject_track(an, crop)
+    graph = [head, _geometry(gw, gh, "blur" if blur else "crop", center)]
 
     chain: list[str] = []
     if moves:
@@ -257,6 +286,15 @@ def render(an: dict, plan: dict, settings: dict, music: str | None, progress,
         graph.append(f"[{last}][{k}:v]overlay=0:0:format=auto:"
                      f"enable='between(t,{s['start']:.3f},{min(s['end'], s['start'] + 3.0):.3f})'[t{k}]")
         last = f"t{k}"
+    from . import brand as brandmod
+    bk = brandmod.get(settings.get("brand"))
+    wm = brandmod.watermark_png(bk, w, h, work) if bk else None
+    if wm:
+        inputs += ["-i", str(wm)]
+        k += 1
+        x, y = brandmod.watermark_xy(bk, w, h)
+        graph.append(f"[{last}][{k}:v]overlay={x}:{y}[wm]")
+        last = "wm"
     graph.append(f"[{last}]format=yuv420p[out]")
 
     keep = an["has_audio"] and plan["original_sound"] == "keep"
@@ -296,8 +334,22 @@ def render(an: dict, plan: dict, settings: dict, music: str | None, progress,
     args = inputs + ["-filter_complex", ";".join(graph), "-map", "[out]"] + amap + [
         *config.video_enc(w, h),
         "-t", f"{dur:.3f}", "-movflags", "+faststart", str(out)]
-    config.run_ffmpeg_progress(args, dur, lambda f: progress("Rendering the finished video", 0.25 + 0.74 * f),
+    config.run_ffmpeg_progress(args, dur, lambda f: progress("Rendering the finished video", 0.25 + 0.7 * f),
                                what="Finishing the video")
+    if bk and bk["outro"]["on"]:   # append the end card (music/sound fades out under it)
+        progress("Adding the outro card", 0.96)
+        oc = brandmod.render_outro(bk, w, h, fps, work / f"outro_{w}x{h}.mp4", work,
+                                   config.video_enc(w, h) + ["-r", str(fps), "-an"])
+        tmp = out.with_name(out.stem + "_tmp.mp4")
+        out.replace(tmp)
+        od = bk["outro"]["duration"]
+        has_a = amap != ["-an"]
+        g = "[0:v][1:v]concat=n=2:v=1:a=0[v]" + (f";[0:a]apad=pad_dur={od:.3f}[a]" if has_a else "")
+        config.run_ffmpeg_checked(["-i", str(tmp), "-i", str(oc), "-filter_complex", g, "-map", "[v]"]
+                                  + (["-map", "[a]", "-c:a", "aac", "-b:a", "192k"] if has_a else ["-an"])
+                                  + [*config.video_enc(w, h), "-movflags", "+faststart", str(out)],
+                                  what="Adding the outro card", timeout=3600)
+        tmp.unlink(missing_ok=True)
     (work / "plan.json").write_text(json.dumps(plan, indent=2), encoding="utf-8")
     progress("Done", 1.0)
     return {"video": str(out), "out_dir": str(out_dir), "size": [w, h]}

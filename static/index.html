@@ -94,6 +94,8 @@
   .swatch.on { box-shadow: 0 0 0 2px var(--accent); }
   .cpick { width: 30px; height: 24px; padding: 0 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); cursor: pointer; }
   .cpick.on { outline: 2px solid var(--accent); }
+  input[type=range] { accent-color: var(--accent); width: 100%; padding: 0; }
+  .brandrow { gap: 26px; margin-top: 14px; align-items: flex-end; flex-wrap: wrap; }
   .chk { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); margin-top: 12px; cursor: pointer; }
   .chk input { width: auto; accent-color: var(--accent); }
   .edtable { max-height: 60vh; }
@@ -189,6 +191,12 @@
         <select id="clipSound"><option value="off">Off (music only)</option><option value="keep">Keep original sound</option></select></div>
     </div>
     <label class="chk"><input type="checkbox" id="audioFix" checked> Clean up the audio: remove background noise from the clips, lower the music when someone talks, even volume for social media</label>
+    <div class="row brandrow">
+      <div class="field" style="margin:0"><label for="edBrand">Brand (logo, outro card)</label>
+        <div class="row" style="gap:6px"><select id="edBrand" class="brandSel" style="width:auto;min-width:180px"><option value="">None</option></select><button class="brandManage" type="button">Manage brands…</button></div></div>
+      <div class="field" style="margin:0"><label>Also export in</label>
+        <div class="row" style="gap:12px"><label class="chk" style="margin:0"><input type="checkbox" class="edXf" value="9:16"> 9:16</label><label class="chk" style="margin:0"><input type="checkbox" class="edXf" value="4:5"> 4:5</label><label class="chk" style="margin:0"><input type="checkbox" class="edXf" value="1:1"> 1:1</label><label class="chk" style="margin:0"><input type="checkbox" class="edXf" value="16:9"> 16:9</label></div></div>
+    </div>
     <div class="opts2">
       <div class="field"><label>Reference video for pacing and feel (optional): file or link</label>
         <div class="row"><input type="text" id="reference" placeholder="Path to a video, or a link" spellcheck="false"><button id="btnRef">Browse…</button></div></div>
@@ -275,6 +283,12 @@
         <div class="row"><input type="text" id="finMusic" placeholder="Path to an audio file" spellcheck="false"><input type="number" id="finMusicStart" min="0" step="0.5" value="0" style="width:74px;flex:none"><button id="btnFinMusic">Browse…</button></div></div>
     </div>
     <label class="chk"><input type="checkbox" id="finAudioFix" checked> Clean up the audio: remove background noise, lower the music when someone talks, even volume for social media</label>
+    <div class="row brandrow">
+      <div class="field" style="margin:0"><label for="finBrand">Brand (logo, outro card)</label>
+        <div class="row" style="gap:6px"><select id="finBrand" class="brandSel" style="width:auto;min-width:180px"><option value="">None</option></select><button class="brandManage" type="button">Manage brands…</button></div></div>
+      <div class="field" style="margin:0"><label>Also export in</label>
+        <div class="row" style="gap:12px"><label class="chk" style="margin:0"><input type="checkbox" class="finXf" value="9:16"> 9:16</label><label class="chk" style="margin:0"><input type="checkbox" class="finXf" value="4:5"> 4:5</label><label class="chk" style="margin:0"><input type="checkbox" class="finXf" value="1:1"> 1:1</label><label class="chk" style="margin:0"><input type="checkbox" class="finXf" value="16:9"> 16:9</label></div></div>
+    </div>
     <button class="primary" id="btnFinish">Finish the video</button>
     <div class="error" id="err5" hidden></div>
   </section>
@@ -298,6 +312,31 @@
 </main>
 
 <div id="bar"><div id="barMsg">Working…</div><div class="track"><div class="fill" id="barFill"></div></div></div>
+
+<dialog id="brandDlg" style="width:min(560px,94vw)">
+  <h3>Brand kits</h3>
+  <div class="row" style="gap:8px;margin-bottom:12px"><select id="bkList" aria-label="Brand to edit" style="flex:1"></select></div>
+  <div class="field"><label for="bkName">Name</label><input type="text" id="bkName" placeholder="Julien Prestige Auto"></div>
+  <div class="field"><label for="bkLogo">Logo (PNG with a transparent background looks best)</label>
+    <div class="row" style="gap:8px"><img id="bkLogoPrev" alt="" style="width:48px;height:48px;object-fit:contain;background:#000;border-radius:6px" hidden>
+      <input type="text" id="bkLogo" placeholder="Path to the logo file" spellcheck="false"><button type="button" id="bkLogoBrowse">Browse…</button></div></div>
+  <div class="row" style="gap:16px;align-items:flex-end">
+    <div class="field" style="margin:0"><label for="bkColor">Brand color</label><input type="color" id="bkColor" value="#d63200" style="width:60px;height:38px;padding:2px"></div>
+    <label class="chk" style="margin:0 0 10px"><input type="checkbox" id="bkWm" checked> Logo on the video</label>
+    <div class="field" style="margin:0"><label for="bkPos">Position</label><select id="bkPos" style="width:auto"></select></div>
+  </div>
+  <div class="row" style="gap:16px;margin-top:10px">
+    <div class="field grow" style="margin:0"><label for="bkSize">Logo size: <span id="bkSizeV"></span></label><input type="range" id="bkSize" min="6" max="40" value="16"></div>
+    <div class="field grow" style="margin:0"><label for="bkOp">Opacity: <span id="bkOpV"></span></label><input type="range" id="bkOp" min="20" max="100" value="85"></div>
+  </div>
+  <label class="chk" style="margin-top:14px"><input type="checkbox" id="bkOutro" checked> Outro card at the end</label>
+  <div class="field"><label for="bkTitle">Outro title</label><input type="text" id="bkTitle" placeholder="Julien Prestige Auto"></div>
+  <div class="field"><label for="bkLines">Outro lines (one per line: slogan, phone, Instagram…)</label><textarea id="bkLines" style="min-height:70px" placeholder="Esthétique automobile&#10;418-555-0123&#10;@julienprestigeauto"></textarea></div>
+  <div class="field"><label for="bkDur">Outro length (seconds)</label><input type="number" id="bkDur" min="1.5" max="6" step="0.5" value="2.5" style="width:90px"></div>
+  <div class="error" id="bkErr" hidden></div>
+  <div class="row" style="justify-content:space-between;margin-top:10px"><button type="button" id="bkDelete">Delete</button>
+    <div class="row" style="gap:8px"><button type="button" id="bkClose">Close</button><button type="button" class="primary" id="bkSave">Save brand</button></div></div>
+</dialog>
 
 <dialog id="dlg">
   <h3>Settings</h3>
@@ -632,6 +671,55 @@ $("edRender").onclick = () => {
   runJob("/api/version/manual", { rows, intensity: $("edIntensity").value, look: $("edLook").value }, "errEd", () => { $("editorBox").hidden = true; });
 };
 
+// ---- brand kits ----
+let brands = [], bkEditing = null, bkLogoSrc = "";
+async function loadBrands() {
+  try { const r = await api("/api/brands"); brands = r.brands; $("bkPos").innerHTML = r.positions.map(p => `<option value="${p}">${nice(p)}</option>`).join(""); } catch (e) { brands = []; }
+  document.querySelectorAll(".brandSel").forEach(sel => {
+    const cur = sel.value; sel.innerHTML = '<option value="">None</option>';
+    brands.forEach(b => sel.add(new Option(b.name, b.name))); sel.value = brands.some(b => b.name === cur) ? cur : "";
+  });
+}
+function bkFill(b) {
+  bkEditing = b ? b.name : null; bkLogoSrc = "";
+  b = b || { name: "", logo: "", color: "#d63200", watermark: { on: true, pos: "top_right", size: 0.16, opacity: 0.85 }, outro: { on: true, title: "", lines: [], duration: 2.5 } };
+  $("bkName").value = b.name; $("bkLogo").value = b.logo || ""; $("bkColor").value = b.color.toLowerCase();
+  $("bkWm").checked = b.watermark.on; $("bkPos").value = b.watermark.pos; $("bkSize").value = Math.round(b.watermark.size * 100); $("bkOp").value = Math.round(b.watermark.opacity * 100);
+  $("bkOutro").checked = b.outro.on; $("bkTitle").value = b.outro.title; $("bkLines").value = (b.outro.lines || []).join("\n"); $("bkDur").value = b.outro.duration;
+  $("bkLogoPrev").hidden = !b.logo; if (b.logo) $("bkLogoPrev").src = "/brandlogo?name=" + encodeURIComponent(b.name) + "&t=" + Date.now();
+  $("bkSizeV").textContent = $("bkSize").value + "% of the width"; $("bkOpV").textContent = $("bkOp").value + "%";
+  $("bkDelete").hidden = !bkEditing; showErr("bkErr", "");
+}
+function bkListFill(sel) {
+  $("bkList").innerHTML = brands.map(b => `<option>${b.name.replace(/</g, "&lt;")}</option>`).join("") + '<option value="__new">+ New brand</option>';
+  $("bkList").value = sel && brands.some(b => b.name === sel) ? sel : (brands.length ? brands[0].name : "__new");
+  bkFill(brands.find(b => b.name === $("bkList").value));
+}
+document.querySelectorAll(".brandManage").forEach(b => b.onclick = async () => { await loadBrands(); bkListFill(b.parentNode.querySelector("select").value); $("brandDlg").showModal(); });
+$("bkList").onchange = () => bkFill(brands.find(b => b.name === $("bkList").value));
+$("bkSize").oninput = () => { $("bkSizeV").textContent = $("bkSize").value + "% of the width"; };
+$("bkOp").oninput = () => { $("bkOpV").textContent = $("bkOp").value + "%"; };
+$("bkLogo").oninput = () => { bkLogoSrc = $("bkLogo").value.trim(); };
+$("bkLogoBrowse").onclick = async () => { const r = await api("/api/browse", { kind: "image" }); if (r.path) { $("bkLogo").value = r.path; bkLogoSrc = r.path; } };
+$("bkClose").onclick = () => $("brandDlg").close();
+$("bkDelete").onclick = async () => {
+  if (!bkEditing || !confirm(`Delete the brand "${bkEditing}"? Videos already made keep their logo.`)) return;
+  const r = await api("/api/brands/delete", { name: bkEditing }); brands = r.brands; await loadBrands(); bkListFill();
+};
+$("bkSave").onclick = async () => {
+  showErr("bkErr", "");
+  const b = { name: $("bkName").value.trim(), color: $("bkColor").value, logo: bkLogoSrc ? "" : $("bkLogo").value,
+    watermark: { on: $("bkWm").checked, pos: $("bkPos").value, size: $("bkSize").value / 100, opacity: $("bkOp").value / 100 },
+    outro: { on: $("bkOutro").checked, title: $("bkTitle").value, lines: $("bkLines").value.split("\n"), duration: parseFloat($("bkDur").value) || 2.5 } };
+  try {
+    const r = await api("/api/brands/save", { brand: b, logo_src: bkLogoSrc || null, old_name: bkEditing });
+    await loadBrands(); bkListFill(r.brand.name);
+    document.querySelectorAll(".brandSel").forEach(sel => { if (!sel.value) sel.value = r.brand.name; });
+  } catch (e) { showErr("bkErr", e.message); }
+};
+const xf = cls => [...document.querySelectorAll("." + cls + ":checked")].map(c => c.value);
+loadBrands();
+
 function showVersion(v, quiet) {
   if (!v || v.empty) return;
   ver = v; cuesDirty = false; live = false; geo = null; ovKey = ""; $("subOverlay").hidden = true; $("liveBadge").hidden = true;
@@ -648,6 +736,7 @@ function showVersion(v, quiet) {
   if (v.kind !== "edit") $("editorBox").hidden = true; $("btnLive").hidden = !(isSubs && v.source_ok);
   $("btnRevise").textContent = isSubs ? "Apply subtitle changes" : "Apply changes";
   showErr("warn", ""); showErr("err3", "");
+  const exTxt = v.extras && v.extras.length ? " · also saved: " + v.extras.join(", ") : "";
   const costTxt = v.claude_cost != null ? ` · Claude cost: $${v.claude_cost < 0.01 ? v.claude_cost.toFixed(3) : v.claude_cost.toFixed(2)}`
     : (v.claude_tokens ? ` · Claude: ${v.claude_tokens[0] + v.claude_tokens[1]} tokens` : "");
   const hb = $("histBox"); hb.hidden = !(v.history && v.history.length) || v.kind === "subs"; hb.innerHTML = "";
@@ -664,7 +753,7 @@ function showVersion(v, quiet) {
     let meta = `${p.duration.toFixed(1)} s · ${p.shots.length} shots · ${p.aspect} · look: ${p.look} · planned by ${p.planner}`;
     if (v.bpm) meta += ` · music ${v.bpm} BPM`;
     if (v.reference) meta += ` · reference: ${v.reference.shots} shots in ${v.reference.duration} s`;
-    $("meta").textContent = meta + " · " + file + costTxt;
+    $("meta").textContent = meta + " · " + file + costTxt + exTxt;
     showErr("warn", (p.warnings || []).join("\n"));
     fillTable(["#", "", "Shot", "At", "Length", "Speed", "Move", "In", "Color / FX / text"], p.shots.map(s => {
       let im = "";
@@ -678,7 +767,7 @@ function showVersion(v, quiet) {
   } else if (v.kind === "finish") {
     $("resTitle").textContent = `${v.vtitle} · finishing touches on ${v.source.split(/[\\/]/).pop()}`;
     $("notes").textContent = v.notes;
-    $("meta").textContent = `${v.duration.toFixed(1)} s · ${v.shots} shots found · ${v.size ? v.size[0] + "×" + v.size[1] : ""} · look: ${v.look}` + (v.extras.length ? " · " + v.extras.join(" · ") : "") + ` · planned by ${v.planner} · ${file}` + costTxt;
+    $("meta").textContent = `${v.duration.toFixed(1)} s · ${v.shots} shots found · ${v.size ? v.size[0] + "×" + v.size[1] : ""} · look: ${v.look}` + (v.extras.length ? " · " + v.extras.join(" · ") : "") + ` · planned by ${v.planner} · ${file}` + costTxt + exTxt;
     const rows = v.touches.map(s => [s.shot, s.t.toFixed(2) + "s", s.flash ? "yes" : "", s.color, s.effect !== "none" ? nice(s.effect) : "", s.motion !== "none" ? nice(s.motion) : "", s.text]);
     fillTable(["Shot", "At", "Flash", "Color", "Effect", "Move", "Text"], rows.length ? rows : [["", "", "", "No per-shot touches: only the overall look.", "", "", ""]]);
     $("resHint").textContent = "Ask for anything the finisher can do: the overall look, the color of one shot (\"shot 3 less orange\"), flashes, zooms, text, music, grain, vignette.";
@@ -702,7 +791,8 @@ $("btnMake").onclick = () => {
   runJob("/api/generate", { name: projName(), folder: project.folder, prompt: $("prompt").value || $("prompt").placeholder,
     aspect: $("aspect").value, length: $("length").value, framing: $("framing").value,
     reference: $("reference").value.trim(), music: $("music").value.trim(), music_start: $("musicStart").value,
-    clip_sound: $("clipSound").value, audio_fix: $("audioFix").checked ? "on" : "off" }, "err2");
+    clip_sound: $("clipSound").value, audio_fix: $("audioFix").checked ? "on" : "off",
+    brand: $("edBrand").value, extra_formats: xf("edXf") }, "err2");
 };
 $("btnRevise").onclick = () => {
   if (!ver) return;
@@ -728,7 +818,8 @@ $("btnOpenProj").onclick = async () => {
 $("btnFinBrowse").onclick = () => browse("video", "finVideo");
 $("btnFinMusic").onclick = () => browse("audio", "finMusic");
 $("btnFinish").onclick = () => runJob("/api/finish", { name: projName(), video: $("finVideo").value.trim(), prompt: $("finPrompt").value || $("finPrompt").placeholder,
-  aspect: $("finAspect").value, framing: $("finFraming").value, music: $("finMusic").value.trim(), music_start: $("finMusicStart").value, audio_fix: $("finAudioFix").checked ? "on" : "off" }, "err5");
+  aspect: $("finAspect").value, framing: $("finFraming").value, music: $("finMusic").value.trim(), music_start: $("finMusicStart").value, audio_fix: $("finAudioFix").checked ? "on" : "off",
+  brand: $("finBrand").value, extra_formats: xf("finXf") }, "err5");
 $("btnSubBrowse").onclick = () => browse("video", "subVideo");
 $("btnTranscribe").onclick = () => runJob("/api/subs/run", { name: projName(), video: $("subVideo").value.trim(), language: $("subLang").value, style: $("subStyle").value }, "err4");
 

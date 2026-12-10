@@ -115,9 +115,12 @@ def _hdr_chain() -> list[str]:
     return []
 
 
-def _geometry(w: int, h: int, framing: str) -> str:
-    """Fill the frame: centre-crop, or keep the whole image over a blurred copy of itself."""
-    cover = f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=bicubic,crop={w}:{h}"
+def _geometry(w: int, h: int, framing: str, center: tuple = (0.5, 0.5)) -> str:
+    """Fill the frame: crop around the subject (center = where it is, 0..1), or keep the whole image
+    over a blurred copy of itself."""
+    cx, cy = (c if isinstance(c, str) else f"{c:.3f}" for c in center)   # numbers, or expressions of t
+    cover = (f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=bicubic,"
+             f"crop={w}:{h}:x='max(0,min(iw-ow,iw*({cx})-ow/2))':y='max(0,min(ih-oh,ih*({cy})-oh/2))'")
     if framing != "blur":
         return f"[g0]{cover},setsar=1[g1]"
     return (f"[g0]split[bg0][fg0];"
@@ -251,7 +254,11 @@ def render_shot(shot: dict, out: Path, w: int, h: int, look: str, vignette: bool
 
     sw, sh = dims.get(shot["id"], (0, 0))
     use_blur = framing == "blur" and _needs_blur(sw, sh, w, h)
-    graph.append(_geometry(gw, gh, "blur" if use_blur else "crop"))
+    center = (0.5, 0.5)
+    if not use_blur and sw and sh and abs((sw / sh) - (w / h)) / (w / h) > 0.15:   # a real crop: follow the subject
+        from . import focus
+        center = focus.shot_center(shot, cache)
+    graph.append(_geometry(gw, gh, "blur" if use_blur else "crop", center))
 
     chain: list[str] = []
     mv = _motion(motion, n, w, h)
@@ -415,9 +422,9 @@ def audio_graph(clip: str | None, music: str | None, fade: str, fix: bool, music
     if clip and music:
         if fix:   # duck: music drops while there is sound in the clips
             g.append("[c]asplit=2[c1][c2];[m0][c2]sidechaincompress=threshold=0.02:ratio=12:attack=15:release=400[m]")
-            g.append("[c1][m]amix=inputs=2:duration=first:normalize=0" + (f",{LOUD}" if fix else "") + "[a]")
+            g.append("[c1][m]amix=inputs=2:duration=longest:normalize=0" + (f",{LOUD}" if fix else "") + "[a]")
         else:
-            g.append("[c][m0]amix=inputs=2:duration=first:normalize=0[a]")
+            g.append("[c][m0]amix=inputs=2:duration=longest:normalize=0[a]")
     elif clip:
         g.append("[c]" + (LOUD if fix else "anull") + "[a]")
     else:
@@ -499,15 +506,41 @@ def render_plan(plan: dict, project: dict, out_dir: Path, settings: dict, music:
             done += 1
             progress(f"Rendering shots {done}/{len(shots)}", 0.05 + 0.8 * done / len(shots))
 
+    from . import brand as brandmod
+    bk = brandmod.get(settings.get("brand"))
+    main_dur = plan["duration"]
+    all_paths = list(paths)
+    frames_list = [int(s["frames"]) for s in shots]
+    if bk and bk["outro"]["on"]:
+        progress("Rendering the outro card", 0.86)
+        op = brandmod.render_outro(bk, w, h, config.FPS, clips_dir / f"shot_{len(shots) + 1:03d}_outro.mp4",
+                                   cache, ENC)
+        all_paths.append(op)
+        frames_list.append(int(round(bk["outro"]["duration"] * config.FPS)))
+
     progress("Joining shots", 0.88)
     lst = out_dir / "concat.txt"
-    lst.write_text("".join("file '" + p.resolve().as_posix().replace("'", "'\\''") + "'\n" for p in paths),
+    lst.write_text("".join("file '" + p.resolve().as_posix().replace("'", "'\\''") + "'\n" for p in all_paths),
                    encoding="utf-8")
     silent = out_dir / "edit_no_music.mp4"
+    joined = out_dir / "_joined.mp4" if bk else silent
     config.run_ffmpeg_checked(["-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy",
-                               "-movflags", "+faststart", str(silent)], what="Joining shots")
+                               "-movflags", "+faststart", str(joined)], what="Joining shots")
+    if bk:
+        wm = brandmod.watermark_png(bk, w, h, cache)
+        if wm:
+            progress("Adding the logo", 0.9)
+            x, y = brandmod.watermark_xy(bk, w, h)
+            config.run_ffmpeg_checked(["-i", str(joined), "-i", str(wm), "-filter_complex",
+                                       f"[0:v][1:v]overlay={x}:{y}:enable='lt(t,{main_dur:.3f})',format=yuv420p[v]",
+                                       "-map", "[v]", *ENC, "-movflags", "+faststart", str(silent)],
+                                      what="Adding the logo", timeout=3600)
+            joined.unlink(missing_ok=True)
+        else:
+            joined.replace(silent)
     final = silent
-    total = plan["duration"]
+    total = sum(frames_list) / config.FPS
+    plan["total_duration"] = round(total, 3)
     clip_wav = None
     if settings.get("clip_sound") == "keep":
         progress("Building clip sound", 0.91)
@@ -539,7 +572,7 @@ def render_plan(plan: dict, project: dict, out_dir: Path, settings: dict, music:
 
     progress("Writing Resolve timeline", 0.97)
     xml = out_dir / "timeline_for_resolve.fcpxml"
-    fcpxml.write(xml, plan["title"], [(p, int(s["frames"])) for p, s in zip(paths, shots)], w, h, config.FPS)
+    fcpxml.write(xml, plan["title"], list(zip(all_paths, frames_list)), w, h, config.FPS)
     with open(out_dir / "shot_list.csv", "w", newline="", encoding="utf-8-sig") as f:
         wr = csv.writer(f)
         wr.writerow(["#", "timeline_in_s", "duration_s", "shot_id", "type", "source_file", "source_in_s",
