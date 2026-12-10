@@ -1,0 +1,10 @@
+flask>=3.0
+waitress>=3.0
+requests>=2.31
+numpy>=1.26
+opencv-python-headless>=4.9
+pillow>=10.3
+pillow-heif>=0.16
+imageio-ffmpeg>=0.5
+yt-dlp
+rawpy; python_version < "3.14"

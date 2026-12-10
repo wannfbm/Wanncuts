@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WannCuts</title>
+<style>
+  :root {
+    --bg: #15171b; --panel: #1d2025; --panel2: #262a31; --line: #353a43; --text: #e9ecf0;
+    --muted: #8d95a3; --accent: #d63200; --accent-ink: #ffffff; --bad: #f08a6c; --ok: #6fcf8e;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 18px 28px; border-bottom: 1px solid var(--line); background: #1a1d22; }
+  .brand { font-size: 20px; font-weight: 700; letter-spacing: .04em; }
+  .brand span { color: var(--accent); }
+  main { margin: 0 auto; padding: 24px 20px 120px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; max-width: 1680px; }
+  main > section { width: 100%; min-width: 0; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px 24px; }
+  h2 { margin: 0 0 4px; font-size: 17px; font-weight: 650; display: flex; align-items: center; gap: 10px; }
+  h2 .num { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 13px; font-weight: 700; display: grid; place-items: center; }
+  .sub { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1 1 260px; min-width: 0; }
+  input[type=text], input[type=password], input[type=number], select, textarea {
+    width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 12px; font: inherit; outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  textarea { min-height: 96px; resize: vertical; }
+  label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 5px; letter-spacing: .02em; }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); padding: 10px 16px; cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: #566070; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 650; }
+  button.primary:hover { filter: brightness(1.07); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.small { padding: 6px 11px; font-size: 13px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 18px; }
+  .chip { font-size: 13px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); cursor: pointer; background: none; }
+  .chip:hover { color: var(--text); border-color: var(--accent); }
+  .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 14px; }
+  .opts2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-bottom: 18px; }
+  .field .row { flex-wrap: nowrap; }
+  .stats { margin: 16px 0 10px; color: var(--muted); font-size: 14px; }
+  .stats b { color: var(--text); }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .tab { padding: 6px 12px; border-radius: 8px; font-size: 13px; border: 1px solid transparent; background: none; color: var(--muted); }
+  .tab.on { background: var(--panel2); border-color: var(--line); color: var(--text); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; max-height: 470px; overflow-y: auto; padding-right: 4px; }
+  .tile { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #0c0c0e; border: 2px solid transparent; cursor: pointer; }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile.keep { border-color: var(--accent); }
+  .tile.drop img { opacity: .38; filter: grayscale(.6); }
+  .tile .id { position: absolute; left: 5px; top: 5px; font: 600 11px/1 ui-monospace, Consolas, monospace; background: rgba(0,0,0,.72); padding: 4px 6px; border-radius: 5px; }
+  .tile .vid { position: absolute; right: 5px; top: 5px; font-size: 10px; font-weight: 700; background: var(--accent); color: var(--accent-ink); padding: 3px 6px; border-radius: 5px; }
+  .tile .why { position: absolute; left: 0; right: 0; bottom: 0; font-size: 11px; background: rgba(0,0,0,.75); padding: 3px 6px; color: #d9d6cf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  .notice { border: 1px solid #6b2a12; background: #2a1810; color: #f6c9b6; padding: 10px 14px; border-radius: 8px; font-size: 14px; margin-bottom: 16px; }
+  .error { border: 1px solid #5b4a1e; background: #29230f; color: #f0dca2; padding: 10px 14px; border-radius: 8px; font-size: 14px; margin-top: 14px; white-space: pre-wrap; }
+  video { width: 100%; max-height: 72vh; background: #000; border-radius: 8px; }
+  .reshead { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: none; border-radius: 0; background: none; color: var(--muted); padding: 8px 14px; font-size: 13px; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--panel2); color: var(--text); }
+  #btnLive.on { border-color: var(--accent); color: var(--accent); }
+  .result { display: grid; gap: 24px; align-items: start; }
+  .subov { position: absolute; pointer-events: none; }
+  .livebadge { position: absolute; top: 10px; left: 10px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; pointer-events: none; }
+  .stage { position: relative; background: #0b0c0e; border-radius: 10px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .stage video { width: 100%; height: 100%; max-height: none; object-fit: contain; border-radius: 0; }
+  .result.split { grid-template-columns: minmax(0, 1fr) 440px; }
+  .result.split .stage { height: calc(100vh - 150px); min-height: 520px; position: sticky; top: 16px; }
+  .result.split .side .shots { max-height: calc(100vh - 560px); min-height: 160px; }
+  .result.theater .stage { height: calc(100vh - 190px); min-height: 420px; }
+  .result.theater .side { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: 26px; align-items: start; }
+  .result.theater .side .shots { margin-top: 0; max-height: 340px; }
+  .cuecol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .wchips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .wchip { padding: 2px 8px; font-size: 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); }
+  .wchip:hover { color: var(--text); border-color: var(--muted); }
+  .wchip.on { color: #111; font-weight: 700; border-color: transparent; }
+  .wchip.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .cuetop { display: flex; gap: 8px; align-items: center; }
+  .cuetop input { flex: 1; min-width: 0; }
+  .szctl { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; flex: none; }
+  .szctl button { border: none; border-radius: 0; background: var(--panel2); padding: 4px 9px; font-size: 14px; line-height: 1; }
+  .szctl span { min-width: 44px; text-align: center; font-size: 12px; color: var(--muted); }
+  .wbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .wbar[hidden] { display: none; }
+  .wlab { font-size: 13px; font-weight: 600; margin-right: 4px; }
+  .swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid #000; box-shadow: 0 0 0 1px var(--line); }
+  .swatch.on { box-shadow: 0 0 0 2px var(--accent); }
+  .cpick { width: 30px; height: 24px; padding: 0 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); cursor: pointer; }
+  .cpick.on { outline: 2px solid var(--accent); }
+  .chk { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); margin-top: 12px; cursor: pointer; }
+  .chk input { width: auto; accent-color: var(--accent); }
+  .edtable { max-height: 60vh; }
+  .edtable td { padding: 4px 6px; vertical-align: middle; }
+  .edtable select, .edtable input { padding: 5px 6px; font-size: 13px; width: auto; }
+  .edtable input[type=number] { width: 64px; }
+  .edtable input.edtext { width: 130px; }
+  .edtable .mv { display: flex; gap: 2px; }
+  .edtable .mv button { padding: 2px 7px; font-size: 12px; }
+  .edtable img { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; display: block; }
+  .edtable tr.changed td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  .cuetime { width: 104px; flex: none; text-align: left; background: none; border: none; color: var(--muted); padding: 0; font-family: ui-monospace, Consolas, monospace; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .cuetime:hover { color: var(--accent); }
+  .tile .tag { position: absolute; left: 0; right: 0; bottom: 0; font-size: 11px; background: rgba(214, 50, 0, .88); color: #fff; padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 1; background: var(--panel); box-shadow: 0 1px 0 var(--line); }
+  td { padding: 6px 8px; border-bottom: 1px solid #2a2e35; vertical-align: middle; }
+  td.mono, .mono { font-family: ui-monospace, Consolas, monospace; }
+  td img { width: 34px; height: 34px; object-fit: cover; border-radius: 4px; display: block; }
+  .shots { max-height: 300px; overflow-y: auto; margin: 14px 0; border: 1px solid var(--line); border-radius: 8px; }
+  .meta { color: var(--muted); font-size: 13.5px; margin: 2px 0 10px; }
+  .notes { margin: 0 0 12px; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; background: #1a1d22; border-top: 1px solid var(--line); padding: 14px 28px; display: none; }
+  #bar .track { height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+  #bar .fill { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; width: min(520px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h3 { margin: 0 0 14px; }
+  dialog .field { margin-bottom: 14px; }
+  .keydot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; background: var(--bad); }
+  .keydot.on { background: var(--ok); }
+  a { color: #ff6a3d; }
+  .cues { max-height: calc(100vh - 380px); min-height: 220px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; margin: 14px 0; }
+  .cue { display: flex; gap: 10px; align-items: flex-start; padding: 5px 8px; border-bottom: 1px solid #2a2e35; }
+  .cue input { padding: 6px 9px; }
+  @media (max-width: 1000px) { .opts, .opts2, .result.split, .result.theater .side { grid-template-columns: 1fr; } .result.split .stage { position: static; height: 70vh; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Wann<span>Cuts</span></div>
+  <button id="btnSettings"><span class="keydot" id="keydot"></span>Settings</button>
+</header>
+
+<main>
+  <section>
+    <h2>Pick your footage</h2>
+    <p class="sub">WannCuts scores every photo and video on your PC and keeps the sharpest, best exposed, least repetitive shots.</p>
+    <div class="row" style="margin-bottom:14px;align-items:flex-end">
+      <div class="grow field" style="margin:0"><label for="projName">Project name: every version is saved as this name plus a number (julienrs6_V1, julienrs6_V2…)</label>
+        <input type="text" id="projName" placeholder="julienrs6" spellcheck="false"></div>
+      <button id="btnOpenProj" title="Pick a WannCuts_output folder, or one version folder inside it">Open a saved project…</button>
+    </div>
+    <div class="row">
+      <div class="grow"><input type="text" id="folder" placeholder="C:\Users\you\Videos\car wash shoot" spellcheck="false"></div>
+      <button id="btnBrowse">Browse…</button>
+      <button class="primary" id="btnCull">Find the best shots</button>
+      <button id="btnReset" title="Clear the analysis, the preview and every text box">Reset</button>
+    </div>
+    <div class="field" style="margin-top:14px">
+      <label for="cullPrompt">What should the cull look for? (optional, needs an API key)</label>
+      <textarea id="cullPrompt" style="min-height:64px" placeholder="Before and after of the wheels: the same wheel dirty, then clean. Foam shots, the pressure washer, Jul's face, the final reveal of the whole car."></textarea>
+      <div class="hint" style="margin-top:6px">Leave empty to keep the sharpest, best exposed shots. With a description, Claude looks at every shot and keeps what your edit needs, tags each one, and pairs matching before/after shots.</div>
+    </div>
+    <div id="cullArea" hidden>
+      <div class="stats" id="stats"></div>
+      <div class="tabs">
+        <button class="tab on" data-f="keep">Kept</button>
+        <button class="tab" data-f="drop">Rejected</button>
+        <button class="tab" data-f="all">All</button>
+      </div>
+      <div class="grid" id="grid"></div>
+      <div class="hint">Click a shot to keep or remove it. Orange outline = goes to the editor. Video tiles are the best ~3 second moments of each clip.</div>
+    </div>
+    <div class="error" id="err1" hidden></div>
+    <div class="error" id="err0" hidden></div>
+  </section>
+
+  <section>
+    <h2>Describe the edit</h2>
+    <p class="sub">Say what you want like you would to an editor: style, pace, story, text, anything to include.</p>
+    <div class="notice" id="nokey" hidden>No Claude API key yet, so prompts are only matched by simple keywords and the app cannot look at your shots. Add a key in <a href="#" id="lnkSettings">Settings</a> for edits that follow your prompt.</div>
+    <textarea id="prompt" placeholder="Make a TikTok/Instagram style dynamic edit of my friend washing the car. Include a before and after."></textarea>
+    <div class="chips" id="chips"></div>
+    <div class="opts">
+      <div class="field"><label>Format</label>
+        <select id="aspect"><option value="9:16">9:16 vertical (TikTok, Reels)</option><option value="4:5">4:5 (Instagram feed)</option><option value="1:1">1:1 square</option><option value="16:9">16:9 horizontal</option></select></div>
+      <div class="field"><label>Length</label>
+        <select id="length"><option value="auto">Auto</option><option value="10">about 10 s</option><option value="15">about 15 s</option><option value="20">about 20 s</option><option value="30">about 30 s</option><option value="45">about 45 s</option><option value="60">about 60 s</option></select></div>
+      <div class="field"><label>Shots that don't fit the format</label>
+        <select id="framing"><option value="crop">Crop to fill the frame</option><option value="blur">Show whole shot on a blurred background</option></select></div>
+      <div class="field"><label>Sound of the video clips</label>
+        <select id="clipSound"><option value="off">Off (music only)</option><option value="keep">Keep original sound</option></select></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="audioFix" checked> Clean up the audio: remove background noise from the clips, lower the music when someone talks, even volume for social media</label>
+    <div class="opts2">
+      <div class="field"><label>Reference video for pacing and feel (optional): file or link</label>
+        <div class="row"><input type="text" id="reference" placeholder="Path to a video, or a link" spellcheck="false"><button id="btnRef">Browse…</button></div></div>
+      <div class="field"><label>Music to cut to (optional) and where to start it, in seconds</label>
+        <div class="row"><input type="text" id="music" placeholder="Path to an audio file" spellcheck="false"><input type="number" id="musicStart" min="0" step="0.5" value="0" style="width:84px;flex:none"><button id="btnMusic">Browse…</button></div></div>
+    </div>
+    <button class="primary" id="btnMake">Make the edit</button>
+    <div class="error" id="err2" hidden></div>
+  </section>
+
+  <section id="resultSec" class="wide" hidden>
+    <div class="reshead">
+      <div><h2>Preview and modify</h2><p class="sub" id="resTitle"></p></div>
+      <div class="row" style="gap:8px">
+        <select id="verSel" aria-label="Version" style="width:auto"></select>
+        <button id="btnUndo" title="Go back to the previous version. Nothing is deleted.">↶ Undo</button>
+        <div class="seg" data-for="resLayout"><button data-m="auto" class="on">Auto</button><button data-m="split">Side by side</button><button data-m="theater">Theater</button></div>
+      </div>
+    </div>
+    <div class="result split" id="resLayout">
+      <div class="stage"><video id="player" controls playsinline loop></video><img id="subOverlay" class="subov" alt="" hidden><div id="liveBadge" class="livebadge" hidden>Live preview · not burned yet</div></div>
+      <div class="side">
+        <div>
+          <p class="notes" id="notes"></p>
+          <div class="meta" id="meta"></div>
+          <div class="error" id="warn" hidden></div>
+          <div class="shots" id="tableWrap"><table><thead id="shotHead"></thead><tbody id="shotRows"></tbody></table></div>
+          <div id="cueBox" hidden>
+            <div class="cues" id="cues"></div>
+            <div class="hint" style="margin:0">Click a time to jump there in the video. Fix any misheard word, empty a line to remove it. Use − / + next to a line to resize the whole line. Click a word to change its color and its own size, then apply.</div>
+          </div>
+        </div>
+        <div>
+          <div id="modWrap">
+            <label for="feedback" style="font-size:14px;color:var(--text);font-weight:600">Modify this version: write what should change</label>
+            <textarea id="feedback" style="min-height:76px" placeholder="Faster in the first 5 seconds, drop the shaky hose shot, make shot 4 less orange, end on the wheels."></textarea>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button class="primary" id="btnRevise">Apply changes</button>
+            <button id="btnLive" hidden aria-pressed="false" title="Play the video without burned subtitles and draw your edited subtitles on top, exactly as they will be burned">Live preview</button>
+            <button id="btnHand">Edit shots by hand</button>
+            <button id="btnAddSubs">Add subtitles</button>
+            <select id="subLang3" aria-label="Subtitle language" style="width:auto"><option value="fr">FR</option><option value="en">EN</option><option value="auto">Auto</option></select>
+            <button id="btnOpen">Open folder</button>
+          </div>
+          <div class="hint" id="histBox" hidden></div>
+          <div class="hint" id="resHint"></div>
+          <div class="error" id="err3" hidden></div>
+        </div>
+      </div>
+    </div>
+    <div id="editorBox" hidden>
+      <div class="reshead" style="margin-top:22px">
+        <div><h2 style="font-size:17px">Shot editor</h2>
+          <p class="sub">Change shots by hand: no Claude, no API cost. Swap a shot, reorder, change lengths, moves, transitions and effects, then render.</p></div>
+        <div class="row" style="gap:8px;align-items:flex-end">
+          <div class="field" style="margin:0"><label for="edIntensity">Effects strength</label><select id="edIntensity" style="width:auto"></select></div>
+          <div class="field" style="margin:0"><label for="edLook">Look</label><select id="edLook" style="width:auto"></select></div>
+        </div>
+      </div>
+      <div class="shots edtable"><table><thead><tr><th></th><th>#</th><th></th><th>Shot</th><th>Length</th><th>Speed</th><th>Move</th><th>Transition in</th><th>Effect</th><th>Strength</th><th>Text</th></tr></thead><tbody id="edRows"></tbody></table></div>
+      <div class="row" style="margin-top:10px">
+        <button id="edAdd">+ Add a shot</button>
+        <button class="primary" id="edRender">Render my changes</button>
+        <button id="edClose">Close</button>
+      </div>
+      <div class="error" id="errEd" hidden></div>
+    </div>
+  </section>
+  <section class="wide">
+    <h2>Finish a video you already edited</h2>
+    <p class="sub">Load a video that is already cut and say what it still needs: a look, per-shot color, flashes on the cuts, zooms, text, music, a vertical version. Your original file is not changed. The result opens in Preview and modify.</p>
+    <div class="row" style="margin-bottom:14px">
+      <div class="grow"><input type="text" id="finVideo" placeholder="Path to the edited video" spellcheck="false"></div>
+      <button id="btnFinBrowse">Browse…</button>
+    </div>
+    <textarea id="finPrompt" style="min-height:72px" placeholder="Make it punchier with a moody grade, flashes on the strongest cuts, and a punch-in on the reveal."></textarea>
+    <div class="opts" style="margin-top:14px">
+      <div class="field"><label>Format</label>
+        <select id="finAspect"><option value="keep">Keep the original format</option><option value="9:16">9:16 vertical (TikTok, Reels)</option><option value="4:5">4:5 (Instagram feed)</option><option value="1:1">1:1 square</option><option value="16:9">16:9 horizontal</option></select></div>
+      <div class="field"><label>When the format changes</label>
+        <select id="finFraming"><option value="crop">Crop to fill the frame</option><option value="blur">Show whole picture on a blurred background</option></select></div>
+      <div class="field"><label>Music (optional) and start, in seconds</label>
+        <div class="row"><input type="text" id="finMusic" placeholder="Path to an audio file" spellcheck="false"><input type="number" id="finMusicStart" min="0" step="0.5" value="0" style="width:74px;flex:none"><button id="btnFinMusic">Browse…</button></div></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="finAudioFix" checked> Clean up the audio: remove background noise, lower the music when someone talks, even volume for social media</label>
+    <button class="primary" id="btnFinish">Finish the video</button>
+    <div class="error" id="err5" hidden></div>
+  </section>
+
+  <section>
+    <h2>Subtitles</h2>
+    <p class="sub">Add subtitles to an edit made here or to any finished video. Speech is transcribed on this PC and burned into a new copy of the video, which opens in Preview and modify, where you can fix any line or word.</p>
+    <div class="row" style="margin-bottom:14px">
+      <div class="grow"><input type="text" id="subVideo" placeholder="Path to the video to subtitle" spellcheck="false"></div>
+      <button id="btnSubBrowse">Browse…</button>
+    </div>
+    <div class="opts">
+      <div class="field"><label>Spoken language</label>
+        <select id="subLang"><option value="fr">Français</option><option value="en">English</option><option value="auto">Detect automatically</option></select></div>
+      <div class="field"><label>Style</label>
+        <select id="subStyle"><option value="tiktok">TikTok: big, a few words at a time</option><option value="keywords">Keywords: Instagram style, colored words that pop</option><option value="classic">Classic: full sentences at the bottom</option></select></div>
+    </div>
+    <button class="primary" id="btnTranscribe">Make subtitles</button>
+    <div class="error" id="err4" hidden></div>
+  </section>
+</main>
+
+<div id="bar"><div id="barMsg">Working…</div><div class="track"><div class="fill" id="barFill"></div></div></div>
+
+<dialog id="dlg">
+  <h3>Settings</h3>
+  <div class="field"><label>Claude API key (stored only on this PC, in config.json next to the app)</label>
+    <input type="password" id="apiKey" placeholder="sk-ant-…" autocomplete="off"></div>
+  <div class="field"><label>Model</label><select id="model"></select></div>
+  <div class="row" style="margin-bottom:14px">
+    <div class="grow field"><label>Max photos to keep</label><input type="number" id="maxPhotos" min="5" max="150"></div>
+    <div class="grow field"><label>Max video moments to keep</label><input type="number" id="maxSegs" min="5" max="150"></div>
+  </div>
+  <div class="hint" id="spentLine" style="margin:0 0 10px"></div>
+  <div class="row" style="margin:0 0 12px;align-items:center;gap:8px">
+    <span class="hint" id="updLine" style="margin:0;flex:1">Updates: not checked yet.</span>
+    <button id="btnUpdCheck">Check for updates</button><button id="btnUpdate">Update now</button>
+  </div>
+  <div class="hint" style="margin:0 0 16px">Get a key at console.anthropic.com. Each edit sends small thumbnails of the kept shots, never the full files. Changing the max counts applies the next time you cull.</div>
+  <div class="row" style="justify-content:flex-end"><button id="btnKeyClear">Remove key</button><button id="btnDlgCancel">Cancel</button><button class="primary" id="btnDlgSave">Save</button></div>
+</dialog>
+
+<script>
+const TOKEN = "__TOKEN__";
+const $ = id => document.getElementById(id);
+let project = null, filter = "keep", polling = null, cfg = {}, cues = [], ver = null;
+
+async function api(path, body) {
+  const opt = { headers: { "X-WannCuts-Token": TOKEN } };
+  if (body !== undefined) { opt.method = "POST"; opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+  const r = await fetch(path, opt);
+  let data = {};
+  try { data = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(data.error || ("Request failed (" + r.status + ")"));
+  return data;
+}
+function showErr(id, msg) { const e = $(id); e.textContent = msg || ""; e.hidden = !msg; }
+function busy(on) { for (const b of ["edRender", "btnHand", "btnReset", "btnCull", "btnMake", "btnRevise", "btnTranscribe", "btnFinish", "btnUndo", "btnAddSubs", "btnOpenProj", "verSel"]) $(b).disabled = on; }
+
+async function loadState() {
+  cfg = await api("/api/state");
+  $("keydot").classList.toggle("on", cfg.has_key);
+  $("nokey").hidden = cfg.has_key;
+  $("btnRevise").title = cfg.has_key ? "" : "Needs a Claude API key";
+  $("model").innerHTML = cfg.models.map(m => `<option ${m === cfg.model ? "selected" : ""}>${m}</option>`).join("");
+  $("maxPhotos").value = cfg.max_photos; $("maxSegs").value = cfg.max_segments;
+  $("spentLine").textContent = "Spent on Claude with this app so far (estimate): $" + (cfg.spent_usd || 0).toFixed(2);
+  $("apiKey").value = ""; $("apiKey").placeholder = cfg.has_key ? "Key saved (" + cfg.key_hint + "). Paste a new one to replace it" : "sk-ant-…";
+  if (cfg.last_folder && !$("folder").value) { $("folder").value = cfg.last_folder; loadProject(true); }
+}
+
+function watchJob(onDone, errId) {
+  busy(true); $("bar").style.display = "block";
+  clearInterval(polling);
+  polling = setInterval(async () => {
+    let j; try { j = await api("/api/job"); } catch (e) { return; }
+    $("barMsg").textContent = j.message || "Working…";
+    $("barFill").style.width = Math.round(j.progress * 100) + "%";
+    if (j.done) {
+      clearInterval(polling); busy(false); $("bar").style.display = "none";
+      if (j.error) showErr(errId, j.error); else onDone(j.result);
+    }
+  }, 500);
+}
+
+async function loadProject(quiet) {
+  try {
+    project = await api("/api/project?folder=" + encodeURIComponent($("folder").value.trim()));
+    renderProject();
+  } catch (e) { if (!quiet) showErr("err1", e.message); }
+}
+function renderProject() {
+  const s = project.stats;
+  $("cullArea").hidden = false;
+  const np = (project.pairs || []).length;
+  $("stats").innerHTML = `Found <b>${s.photos_found}</b> photos and <b>${s.videos_found}</b> videos. Kept <b>${project.items.filter(i => i.keep && i.kind === "photo").length}</b> photos and <b>${project.items.filter(i => i.keep && i.kind === "video").length}</b> video moments.` + (project.cull_prompt ? ` Picked for your description` + (np ? `, with <b>${np}</b> before/after pair${np > 1 ? "s" : ""}.` : ".") : "");
+  if (project.cull_missing) $("stats").insertAdjacentHTML("beforeend", `<br><span style="color:var(--bad)"></span>`), $("stats").lastChild.textContent = "Not found: " + project.cull_missing;
+  if (project.cull_prompt && !$("cullPrompt").value.trim()) $("cullPrompt").value = project.cull_prompt;
+  const g = $("grid"); g.innerHTML = "";
+  for (const it of project.items) {
+    if (filter === "keep" && !it.keep) continue;
+    if (filter === "drop" && it.keep) continue;
+    const d = document.createElement("div");
+    d.className = "tile " + (it.keep ? "keep" : "drop");
+    d.title = it.name + (it.kind === "video" ? `  (${it.start.toFixed(1)}s to ${it.end.toFixed(1)}s)` : "");
+    const img = document.createElement("img");
+    img.loading = "lazy";
+    img.src = "/thumb?folder=" + encodeURIComponent(project.folder) + "&name=" + encodeURIComponent(it.thumb);
+    d.appendChild(img);
+    d.insertAdjacentHTML("beforeend", `<span class="id">${it.id}</span>` + (it.kind === "video" ? `<span class="vid">VIDEO</span>` : "") + (!it.keep && it.reason ? `<span class="why"></span>` : "") + (it.keep && it.tag ? `<span class="tag"></span>` : ""));
+    if (!it.keep && it.reason) d.querySelector(".why").textContent = it.reason;
+    if (it.keep && it.tag) { d.querySelector(".tag").textContent = it.tag; d.title += "  " + it.tag; }
+    d.onclick = async () => {
+      it.keep = !it.keep; if (!it.keep && !it.reason) it.reason = "removed by you";
+      renderProject();
+      try { await api("/api/keep", { folder: project.folder, id: it.id, keep: it.keep }); } catch (e) { showErr("err1", e.message); }
+    };
+    g.appendChild(d);
+  }
+}
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach(x => x.classList.remove("on")); t.classList.add("on");
+  filter = t.dataset.f; if (project) renderProject();
+});
+
+async function browse(kind, target) {
+  try { const r = await api("/api/browse", { kind }); if (r.path) { $(target).value = r.path; return true; } } catch (e) {}
+  return false;
+}
+$("btnBrowse").onclick = async () => { if (await browse("folder", "folder")) loadProject(true); };
+$("btnRef").onclick = () => browse("video", "reference");
+$("btnMusic").onclick = () => browse("audio", "music");
+
+$("btnCull").onclick = async () => {
+  showErr("err1", "");
+  try { await api("/api/cull", { folder: $("folder").value.trim(), cull_prompt: $("cullPrompt").value.trim() }); watchJob(() => loadProject(), "err1"); }
+  catch (e) { showErr("err1", e.message); }
+};
+
+const layoutPref = {};
+try { Object.assign(layoutPref, JSON.parse(localStorage.getItem("wcLayout") || "{}")); } catch (e) {}
+function applyLayout(id, video) {
+  const box = $(id), pref = layoutPref[id] || "auto";
+  let mode = pref;
+  if (pref === "auto") { const v = $(video); mode = v.videoWidth && v.videoWidth / v.videoHeight > 1.15 ? "theater" : "split"; }
+  box.classList.toggle("split", mode === "split"); box.classList.toggle("theater", mode === "theater");
+  document.querySelectorAll(`.seg[data-for="${id}"] button`).forEach(b => b.classList.toggle("on", b.dataset.m === pref));
+}
+document.querySelectorAll(".seg").forEach(seg => seg.querySelectorAll("button").forEach(b => b.onclick = () => {
+  const id = seg.dataset.for; layoutPref[id] = b.dataset.m;
+  try { localStorage.setItem("wcLayout", JSON.stringify(layoutPref)); } catch (e) {}
+  applyLayout(id, "player");
+}));
+$("player").addEventListener("loadedmetadata", () => applyLayout("resLayout", "player"));
+applyLayout("resLayout", "player");
+
+const fmtT = t => Math.floor(t / 60) + ":" + (t % 60).toFixed(1).padStart(4, "0");
+const nice = x => (x || "").replace(/_/g, " ");
+function fillTable(head, rows) {
+  $("shotHead").innerHTML = "<tr>" + head.map(h => `<th>${h}</th>`).join("") + "</tr>";
+  const tb = $("shotRows"); tb.innerHTML = "";
+  for (const r of rows) {
+    const tr = document.createElement("tr");
+    r.forEach(c => { const td = document.createElement("td"); if (c instanceof Node) td.appendChild(c); else td.textContent = c ?? ""; tr.appendChild(td); });
+    tb.appendChild(tr);
+  }
+}
+const CUE_COLORS = { yellow: "#ffd60a", orange: "#ff5c1e", red: "#ff2d55", pink: "#ff6ad5", purple: "#a66bff", blue: "#3d8bff", cyan: "#22d3ee", green: "#3cde82", lime: "#b6f500" };
+const colorHex = m => CUE_COLORS[m] || m;
+const inkFor = hex => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? "#111" : "#fff"; };
+const pct = x => Math.round(x * 100) + "%";
+function sizeCtl(get, set, label) {
+  const box = document.createElement("span"); box.className = "szctl";
+  const minus = document.createElement("button"), val = document.createElement("span"), plus = document.createElement("button");
+  minus.type = plus.type = "button"; minus.textContent = "−"; plus.textContent = "+";
+  minus.setAttribute("aria-label", label + " smaller"); plus.setAttribute("aria-label", label + " bigger");
+  const show = () => { val.textContent = pct(get()); };
+  minus.onclick = () => { set(Math.max(0.4, Math.round((get() - 0.1) * 10) / 10)); show(); };
+  plus.onclick = () => { set(Math.min(3, Math.round((get() + 0.1) * 10) / 10)); show(); };
+  show(); box.append(minus, val, plus); return box;
+}
+function renderCues() {
+  const box = $("cues"); box.innerHTML = "";
+  const markDefault = ver && ver.style === "keywords" ? 1.2 : 1.3;
+  cues.forEach(c => {
+    c.marks = c.marks || {}; c.wsize = c.wsize || {};
+    let sel = -1;
+    const row = document.createElement("div"); row.className = "cue";
+    const sp = document.createElement("button"); sp.type = "button"; sp.className = "cuetime"; sp.textContent = fmtT(c.start) + " → " + fmtT(c.end);
+    sp.onclick = () => { const v = $("player"); v.currentTime = c.start; v.play().catch(() => {}); };
+    const col = document.createElement("div"); col.className = "cuecol";
+    const top = document.createElement("div"); top.className = "cuetop";
+    const inp = document.createElement("input"); inp.type = "text"; inp.value = c.text; inp.setAttribute("aria-label", "Subtitle at " + fmtT(c.start));
+    const lineSz = sizeCtl(() => c.size || 1, v => { c.size = v; markDirty(); }, "Line");
+    lineSz.title = "Size of the whole line";
+    top.append(inp, lineSz);
+    const chips = document.createElement("div"); chips.className = "wchips";
+    const bar = document.createElement("div"); bar.className = "wbar"; bar.hidden = true;
+    const wsz = i => c.wsize[i] || (c.marks[i] ? markDefault : 1);
+    const drawBar = () => {
+      const words = c.text.split(/\s+/).filter(Boolean);
+      if (sel < 0 || sel >= words.length) { bar.hidden = true; return; }
+      bar.hidden = false; bar.innerHTML = "";
+      const lab = document.createElement("span"); lab.className = "wlab"; lab.textContent = "“" + words[sel] + "”"; bar.appendChild(lab);
+      for (const [name, hex] of [["none", ""], ...Object.entries(CUE_COLORS)]) {
+        const b = document.createElement("button"); b.type = "button"; b.className = "swatch" + ((c.marks[sel] || "none") === name ? " on" : "");
+        b.style.background = hex || "#ffffff"; b.title = name === "none" ? "White (no color)" : name; b.setAttribute("aria-label", b.title);
+        b.onclick = () => { if (name === "none") delete c.marks[sel]; else c.marks[sel] = name; markDirty(); drawChips(); drawBar(); };
+        bar.appendChild(b);
+      }
+      const cur = c.marks[sel], custom = document.createElement("input"); custom.type = "color"; custom.className = "cpick";
+      custom.value = cur && cur.startsWith("#") ? cur : "#ffffff"; custom.title = "Any color"; custom.setAttribute("aria-label", "Pick any color");
+      if (cur && cur.startsWith("#")) custom.classList.add("on");
+      custom.oninput = () => { c.marks[sel] = custom.value; markDirty(); drawChips(); };
+      custom.onchange = () => drawBar();
+      bar.appendChild(custom);
+      const z = sizeCtl(() => wsz(sel), v => { c.wsize[sel] = v; markDirty(); drawChips(); }, "Word");
+      z.title = "Size of this word"; bar.appendChild(z);
+    };
+    const drawChips = () => {
+      chips.innerHTML = "";
+      c.text.split(/\s+/).filter(Boolean).forEach((w, i) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "wchip" + (i === sel ? " sel" : "");
+        b.textContent = w + (wsz(i) !== 1 ? " · " + pct(wsz(i)) : "");
+        const m = c.marks[i];
+        if (m) { b.classList.add("on"); b.style.background = colorHex(m); b.style.color = inkFor(colorHex(m)); }
+        b.title = "Click to change this word's color and size";
+        b.setAttribute("aria-pressed", i === sel ? "true" : "false");
+        b.onclick = () => { sel = sel === i ? -1 : i; drawChips(); drawBar(); };
+        chips.appendChild(b);
+      });
+    };
+    inp.oninput = () => {
+      const old = c.text.split(/\s+/).filter(Boolean), now = inp.value.split(/\s+/).filter(Boolean), km = {}, kz = {};
+      for (const k in c.marks) if (now[k] !== undefined && now[k] === old[k]) km[k] = c.marks[k];
+      for (const k in c.wsize) if (now[k] !== undefined && now[k] === old[k]) kz[k] = c.wsize[k];
+      c.marks = km; c.wsize = kz; c.text = inp.value; markDirty(); drawChips(); drawBar();
+    };
+    inp.onfocus = () => { const v = $("player"); if (v.paused) v.currentTime = c.start + 0.05; };
+    drawChips(); col.append(top, chips, bar); row.append(sp, col); box.appendChild(row);
+  });
+}
+// ---- live subtitle preview ----
+let live = false, geo = null, ovCache = new Map(), ovPending = new Set(), ovKey = "";
+function markDirty() { cuesDirty = true; if (!live && ver && ver.kind === "subs" && ver.source_ok) setLive(true); }
+async function setLive(on) {
+  if (!ver || ver.kind !== "subs") on = false;
+  const v = $("player"), t = v.currentTime || 0, wasPaused = v.paused;
+  live = on; $("btnLive").setAttribute("aria-pressed", on ? "true" : "false"); $("btnLive").classList.toggle("on", on);
+  $("liveBadge").hidden = !on; $("subOverlay").hidden = true; ovKey = "";
+  if (on && !geo) { try { geo = await api("/api/subs/geometry"); } catch (e) { showErr("err3", e.message); live = false; $("liveBadge").hidden = true; return; } }
+  const src = on ? ver.source : ver.video;
+  if (src) {
+    v.src = "/media?path=" + encodeURIComponent(src) + "&t=" + Date.now();
+    v.addEventListener("loadedmetadata", () => { v.currentTime = t; if (!wasPaused) v.play().catch(() => {}); }, { once: true });
+  }
+  if (on) requestAnimationFrame(liveTick);
+}
+async function fetchOverlay(key, cue) {
+  ovPending.add(key);
+  try {
+    const r = await fetch("/api/subs/preview", { method: "POST", headers: { "Content-Type": "application/json", "X-WannCuts-Token": TOKEN }, body: JSON.stringify({ cue }) });
+    if (r.ok) ovCache.set(key, URL.createObjectURL(await r.blob()));
+  } catch (e) {}
+  ovPending.delete(key);
+}
+function liveTick() {
+  if (!live) { $("subOverlay").hidden = true; return; }
+  const v = $("player"), img = $("subOverlay"), t = v.currentTime;
+  const cue = cues.find(c => t >= c.start && t < c.end && c.text.trim());
+  if (cue && v.videoWidth && geo) {
+    const key = JSON.stringify([cue.text, cue.marks || {}, cue.wsize || {}, cue.size || 1]);
+    if (ovCache.has(key)) {
+      if (ovKey !== key) { img.src = ovCache.get(key); ovKey = key; }
+      const vw = v.videoWidth, vh = v.videoHeight, cw = v.clientWidth, ch = v.clientHeight;
+      const k = Math.min(cw / vw, ch / vh), dx = (cw - vw * k) / 2, dy = (ch - vh * k) / 2;
+      const cr = geo.crop || [vw, vh, 0, 0];
+      Object.assign(img.style, { left: (v.offsetLeft + dx + cr[2] * k) + "px", top: (v.offsetTop + dy + cr[3] * k) + "px", width: (cr[0] * k) + "px", height: (cr[1] * k) + "px" });
+      img.hidden = false;
+    } else {
+      if (!ovPending.has(key)) fetchOverlay(key, { start: cue.start, end: cue.end, text: cue.text, marks: cue.marks, wsize: cue.wsize, size: cue.size });
+    }
+  } else img.hidden = true;
+  requestAnimationFrame(liveTick);
+}
+$("btnLive").onclick = () => setLive(!live);
+
+// ---- hand shot editor ----
+let ed = null;
+const thumbURL = (folder, t) => t ? "/thumb?folder=" + encodeURIComponent(folder) + "&name=" + encodeURIComponent(t) : "";
+function mkSel(opts, val, label, fmt) {
+  const sel = document.createElement("select"); sel.setAttribute("aria-label", label);
+  for (const o of opts) { const op = document.createElement("option"); op.value = o.v ?? o; op.textContent = fmt ? fmt(o) : nice(o.v ?? o); sel.appendChild(op); }
+  sel.value = val ?? ""; return sel;
+}
+function renderEditor() {
+  const tb = $("edRows"); tb.innerHTML = "";
+  const poolOpts = ed.pool.map(p => ({ v: p.id, t: p.id + (p.kind === "video" ? " (video)" : "") + (p.tag ? " · " + p.tag : "") }));
+  const fmtPool = o => o.t;
+  ed.rows.forEach((r, k) => {
+    const tr = document.createElement("tr"); if (r._changed) tr.className = "changed";
+    const touch = () => { r._changed = true; tr.className = "changed"; };
+    const cell = el => { const td = document.createElement("td"); if (el) td.append(...[].concat(el)); tr.appendChild(td); return td; };
+    const mv = document.createElement("div"); mv.className = "mv";
+    for (const [lab, fn, aria] of [["↑", () => { if (k > 0) { [ed.rows[k - 1], ed.rows[k]] = [ed.rows[k], ed.rows[k - 1]]; r._changed = true; renderEditor(); } }, "Move up"],
+                                    ["↓", () => { if (k < ed.rows.length - 1) { [ed.rows[k + 1], ed.rows[k]] = [ed.rows[k], ed.rows[k + 1]]; r._changed = true; renderEditor(); } }, "Move down"],
+                                    ["✕", () => { ed.rows.splice(k, 1); renderEditor(); }, "Remove shot"]]) {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = lab; b.setAttribute("aria-label", aria + " " + (k + 1)); b.onclick = fn; mv.appendChild(b);
+    }
+    cell(mv); cell(document.createTextNode(String(k + 1)));
+    const im = document.createElement("img"); im.alt = ""; im.src = thumbURL(ed.folder, r.thumb); cell(im);
+    const idSel = mkSel(poolOpts, r.id, "Shot " + (k + 1), fmtPool);
+    if (!ed.pool.some(p => p.id === r.id)) { const op = document.createElement("option"); op.value = r.id; op.textContent = r.id; idSel.prepend(op); idSel.value = r.id; }
+    idSel.onchange = () => { const p = ed.pool.find(x => x.id === idSel.value); r.id = idSel.value; r.kind = p ? p.kind : r.kind; r.thumb = p ? p.thumb : ""; r.start_offset = 0; touch(); im.src = thumbURL(ed.folder, r.thumb); spd.disabled = r.kind !== "video"; };
+    const shotCell = [idSel];
+    if (r.after) {
+      const aSel = mkSel(poolOpts, r.after, "After shot " + (k + 1), fmtPool);
+      aSel.onchange = () => { r.after = aSel.value; touch(); };
+      const arrow = document.createElement("span"); arrow.textContent = " → "; shotCell.push(arrow, aSel);
+    }
+    cell(shotCell);
+    const len = document.createElement("input"); len.type = "number"; len.step = "0.1"; len.min = "0.2"; len.max = "8"; len.value = r.duration; len.setAttribute("aria-label", "Length of shot " + (k + 1) + " in seconds");
+    len.oninput = () => { r.duration = parseFloat(len.value) || r.duration; touch(); }; cell(len);
+    const spd = document.createElement("input"); spd.type = "number"; spd.step = "0.25"; spd.min = "0.25"; spd.max = "8"; spd.value = r.speed || 1; spd.disabled = r.kind !== "video" || !!r.after; spd.setAttribute("aria-label", "Speed of shot " + (k + 1));
+    spd.oninput = () => { r.speed = parseFloat(spd.value) || 1; touch(); }; cell(spd);
+    for (const [key, opts, lab] of [["motion", ed.options.motion, "Move"], ["transition", ed.options.transition, "Transition"], ["effect", ed.options.effect, "Effect"]]) {
+      const sel = mkSel(opts, r[key] || opts[0], lab + " of shot " + (k + 1)); sel.onchange = () => { r[key] = sel.value; touch(); }; cell(sel);
+    }
+    const st = mkSel([{ v: "", t: "edit default" }, ...ed.options.strength.map(x => ({ v: x, t: x }))], r.strength || "", "Strength of shot " + (k + 1), o => o.t);
+    st.onchange = () => { r.strength = st.value; touch(); }; cell(st);
+    const tx = document.createElement("input"); tx.type = "text"; tx.className = "edtext"; tx.value = r.text || ""; tx.placeholder = "—"; tx.setAttribute("aria-label", "Text on shot " + (k + 1));
+    tx.oninput = () => { r.text = tx.value; touch(); }; cell(tx);
+    tb.appendChild(tr);
+  });
+}
+async function openEditor() {
+  showErr("errEd", "");
+  try {
+    ed = await api("/api/version/editor"); ed.folder = ver.folder;
+    $("edIntensity").innerHTML = ""; ed.options.strength.forEach(x => $("edIntensity").add(new Option(x, x))); $("edIntensity").value = ed.intensity;
+    $("edLook").innerHTML = ""; ed.options.look.forEach(x => $("edLook").add(new Option(nice(x), x))); $("edLook").value = ed.look;
+    renderEditor(); $("editorBox").hidden = false; $("editorBox").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) { showErr("err3", e.message); }
+}
+$("btnHand").onclick = () => { if ($("editorBox").hidden) openEditor(); else $("editorBox").hidden = true; };
+$("edClose").onclick = () => { $("editorBox").hidden = true; };
+$("edAdd").onclick = () => {
+  if (!ed || !ed.pool.length) return;
+  const used = new Set(ed.rows.map(r => r.id)), p = ed.pool.find(x => !used.has(x.id)) || ed.pool[0];
+  ed.rows.push({ id: p.id, kind: p.kind, thumb: p.thumb, duration: 1.0, speed: 1, motion: "none", transition: "cut", effect: "none", strength: "", text: "", start_offset: 0, after: "", _changed: true });
+  renderEditor(); $("edRows").lastChild.scrollIntoView({ block: "nearest" });
+};
+$("edRender").onclick = () => {
+  const rows = ed.rows.map(({ _changed, thumb, kind, ...r }) => r);
+  runJob("/api/version/manual", { rows, intensity: $("edIntensity").value, look: $("edLook").value }, "errEd", () => { $("editorBox").hidden = true; });
+};
+
+function showVersion(v, quiet) {
+  if (!v || v.empty) return;
+  ver = v; cuesDirty = false; live = false; geo = null; ovKey = ""; $("subOverlay").hidden = true; $("liveBadge").hidden = true;
+  $("btnLive").setAttribute("aria-pressed", "false"); $("btnLive").classList.remove("on");
+  $("resultSec").hidden = false;
+  if (v.name && !$("projName").value.trim()) $("projName").value = v.name;
+  $("verSel").innerHTML = v.versions.map((x, k) => `<option value="${k}" ${k === v.cur ? "selected" : ""}>${x.title} · ${x.label}</option>`).join("");
+  $("btnUndo").disabled = v.cur <= 0;
+  if (v.video) $("player").src = "/media?path=" + encodeURIComponent(v.video) + "&t=" + Date.now();
+  else { $("player").removeAttribute("src"); $("player").load(); }
+  const isSubs = v.kind === "subs";
+  $("tableWrap").hidden = isSubs; $("cueBox").hidden = !isSubs; $("modWrap").hidden = isSubs;
+  $("btnAddSubs").hidden = isSubs; $("subLang3").hidden = isSubs; $("btnHand").hidden = v.kind !== "edit";
+  if (v.kind !== "edit") $("editorBox").hidden = true; $("btnLive").hidden = !(isSubs && v.source_ok);
+  $("btnRevise").textContent = isSubs ? "Apply subtitle changes" : "Apply changes";
+  showErr("warn", ""); showErr("err3", "");
+  const costTxt = v.claude_cost != null ? ` · Claude cost: $${v.claude_cost < 0.01 ? v.claude_cost.toFixed(3) : v.claude_cost.toFixed(2)}`
+    : (v.claude_tokens ? ` · Claude: ${v.claude_tokens[0] + v.claude_tokens[1]} tokens` : "");
+  const hb = $("histBox"); hb.hidden = !(v.history && v.history.length) || v.kind === "subs"; hb.innerHTML = "";
+  if (!hb.hidden) {
+    const t = document.createElement("div"); t.textContent = "Changes remembered for this project (Claude keeps all of them):"; t.style.color = "var(--text)"; hb.appendChild(t);
+    const ol = document.createElement("ol"); ol.style.margin = "4px 0 0 18px"; ol.style.padding = "0";
+    v.history.forEach(x => { const li = document.createElement("li"); li.textContent = x; ol.appendChild(li); }); hb.appendChild(ol);
+  }
+  const file = v.video ? v.video.split(/[\\/]/).pop() : "";
+  if (v.kind === "edit") {
+    const p = v.plan;
+    $("resTitle").textContent = `${v.vtitle} · ${p.title}`;
+    $("notes").textContent = p.notes;
+    let meta = `${p.duration.toFixed(1)} s · ${p.shots.length} shots · ${p.aspect} · look: ${p.look} · planned by ${p.planner}`;
+    if (v.bpm) meta += ` · music ${v.bpm} BPM`;
+    if (v.reference) meta += ` · reference: ${v.reference.shots} shots in ${v.reference.duration} s`;
+    $("meta").textContent = meta + " · " + file + costTxt;
+    showErr("warn", (p.warnings || []).join("\n"));
+    fillTable(["#", "", "Shot", "At", "Length", "Speed", "Move", "In", "Color / FX / text"], p.shots.map(s => {
+      let im = "";
+      if (s.thumb) { im = document.createElement("img"); im.loading = "lazy"; im.src = "/thumb?folder=" + encodeURIComponent(v.folder) + "&name=" + encodeURIComponent(s.thumb); }
+      return [s.n, im, s.id, s.t.toFixed(2) + "s", s.duration.toFixed(2) + "s",
+        s.kind === "video" ? (s.speed.toFixed(2).replace(/\.?0+$/, "") + "×" + (s.ramp !== "none" ? " ramp" : "")) : "",
+        nice(s.motion), nice(s.transition),
+        [s.color, s.effect && s.effect !== "none" ? nice(s.effect) : "", s.text ? "“" + s.text + "”" : ""].filter(Boolean).join(" · ")];
+    }));
+    $("resHint").innerHTML = "The folder holds the MP4, every shot as its own clip, and <span class=\"mono\">timeline_for_resolve.fcpxml</span>. In DaVinci Resolve: File → Import → Timeline, pick that file, and the cut opens as an editable timeline.";
+  } else if (v.kind === "finish") {
+    $("resTitle").textContent = `${v.vtitle} · finishing touches on ${v.source.split(/[\\/]/).pop()}`;
+    $("notes").textContent = v.notes;
+    $("meta").textContent = `${v.duration.toFixed(1)} s · ${v.shots} shots found · ${v.size ? v.size[0] + "×" + v.size[1] : ""} · look: ${v.look}` + (v.extras.length ? " · " + v.extras.join(" · ") : "") + ` · planned by ${v.planner} · ${file}` + costTxt;
+    const rows = v.touches.map(s => [s.shot, s.t.toFixed(2) + "s", s.flash ? "yes" : "", s.color, s.effect !== "none" ? nice(s.effect) : "", s.motion !== "none" ? nice(s.motion) : "", s.text]);
+    fillTable(["Shot", "At", "Flash", "Color", "Effect", "Move", "Text"], rows.length ? rows : [["", "", "", "No per-shot touches: only the overall look.", "", "", ""]]);
+    $("resHint").textContent = "Ask for anything the finisher can do: the overall look, the color of one shot (\"shot 3 less orange\"), flashes, zooms, text, music, grain, vignette.";
+  } else {
+    $("resTitle").textContent = `${v.vtitle} · subtitles on ${v.source.split(/[\\/]/).pop()}`;
+    $("notes").textContent = v.note || "";
+    $("meta").textContent = `${v.cues.length} ${v.style === "keywords" ? "keywords" : "lines"} · ${{ classic: "classic style", keywords: "keyword style", tiktok: "TikTok style" }[v.style] || ""} · ${file}` + (v.srt ? " · .srt saved beside it" : "");
+    cues = v.cues.map(c => ({ ...c })); renderCues();
+    $("resHint").textContent = "Applying makes a new version with your corrected lines. The .srt file beside the video can be imported into DaVinci Resolve or YouTube.";
+  }
+  if (!quiet) { $("resultSec").scrollIntoView({ behavior: "smooth", block: "start" }); $("player").play().catch(() => {}); }
+}
+function runJob(path, body, errId, after) {
+  showErr(errId, "");
+  return api(path, body).then(() => watchJob(r => { if (after) after(); showVersion(r); }, errId)).catch(e => showErr(errId, e.message));
+}
+const projName = () => $("projName").value.trim();
+
+$("btnMake").onclick = () => {
+  if (!project) { showErr("err2", "Pick a folder and find the best shots first."); return; }
+  runJob("/api/generate", { name: projName(), folder: project.folder, prompt: $("prompt").value || $("prompt").placeholder,
+    aspect: $("aspect").value, length: $("length").value, framing: $("framing").value,
+    reference: $("reference").value.trim(), music: $("music").value.trim(), music_start: $("musicStart").value,
+    clip_sound: $("clipSound").value, audio_fix: $("audioFix").checked ? "on" : "off" }, "err2");
+};
+$("btnRevise").onclick = () => {
+  if (!ver) return;
+  if (ver.kind === "subs") runJob("/api/version/modify", { cues }, "err3");
+  else runJob("/api/version/modify", { feedback: $("feedback").value }, "err3", () => { $("feedback").value = ""; saveFields(); });
+};
+async function selectVersion(k) {
+  if (cuesDirty && !confirm("You changed subtitle lines without applying them. Switch version anyway?")) { $("verSel").value = ver.cur; return; }
+  try { showVersion(await api("/api/version/select", { index: k }), true); } catch (e) { showErr("err3", e.message); }
+}
+$("verSel").onchange = () => selectVersion(+$("verSel").value);
+$("btnUndo").onclick = () => { if (ver && ver.cur > 0) selectVersion(ver.cur - 1); };
+$("btnAddSubs").onclick = () => runJob("/api/version/subtitle", { language: $("subLang3").value, style: $("subStyle").value }, "err3");
+$("btnOpen").onclick = () => api("/api/open", {}).catch(e => showErr("err3", e.message));
+$("btnOpenProj").onclick = async () => {
+  showErr("err0", "");
+  try {
+    const r = await api("/api/browse", { kind: "folder" }); if (!r.path) return;
+    showVersion(await api("/api/session/open", { path: r.path, name: projName() }));
+  } catch (e) { showErr("err0", e.message); }
+};
+
+$("btnFinBrowse").onclick = () => browse("video", "finVideo");
+$("btnFinMusic").onclick = () => browse("audio", "finMusic");
+$("btnFinish").onclick = () => runJob("/api/finish", { name: projName(), video: $("finVideo").value.trim(), prompt: $("finPrompt").value || $("finPrompt").placeholder,
+  aspect: $("finAspect").value, framing: $("finFraming").value, music: $("finMusic").value.trim(), music_start: $("finMusicStart").value, audio_fix: $("finAudioFix").checked ? "on" : "off" }, "err5");
+$("btnSubBrowse").onclick = () => browse("video", "subVideo");
+$("btnTranscribe").onclick = () => runJob("/api/subs/run", { name: projName(), video: $("subVideo").value.trim(), language: $("subLang").value, style: $("subStyle").value }, "err4");
+
+const EXAMPLES = [
+  "Make a TikTok/Instagram style dynamic edit of my friend washing the car. Include a before and after.",
+  "Slow, cinematic 30 second edit with a moody grade. Hold the best shots longer.",
+  "Fast hype edit: rapid photo bursts, flashes on the reveals, end on the cleanest shot of the car.",
+  "Montage dynamique en français avec un avant/après et un texte d'ouverture.",
+];
+EXAMPLES.forEach(t => { const c = document.createElement("button"); c.className = "chip"; c.textContent = t.length > 58 ? t.slice(0, 56) + "…" : t; c.title = t; c.onclick = () => { $("prompt").value = t; }; $("chips").appendChild(c); });
+
+const dlg = $("dlg");
+$("btnSettings").onclick = async () => { try { await loadState(); } catch (e) {} dlg.showModal(); };
+$("lnkSettings").onclick = e => { e.preventDefault(); dlg.showModal(); };
+$("btnDlgCancel").onclick = () => dlg.close();
+$("btnUpdCheck").onclick = async () => {
+  $("updLine").textContent = "Checking…";
+  try { const r = await api("/api/update/check"); $("updLine").textContent = (r.version ? "Version " + r.version + ". " : "") + r.message; }
+  catch (e) { $("updLine").textContent = e.message; }
+};
+$("btnUpdate").onclick = async () => {
+  if (!confirm("Update WannCuts now?\n\nWannCuts closes, downloads the latest version in a small window, then starts again in a new tab. Your settings, API key and projects are kept.")) return;
+  try { await api("/api/update", {}); document.body.innerHTML = "<p style='padding:40px;font:16px Inter,sans-serif;color:#e9ecf0'>Updating WannCuts… It will open again in a new tab when it's done. You can close this tab.</p>"; }
+  catch (e) { $("updLine").textContent = e.message; }
+};
+$("btnKeyClear").onclick = async () => { await api("/api/config", { api_key: "" }); await loadState(); };
+$("btnDlgSave").onclick = async () => {
+  const body = { model: $("model").value, max_photos: $("maxPhotos").value, max_segments: $("maxSegs").value };
+  if ($("apiKey").value.trim()) body.api_key = $("apiKey").value.trim();
+  await api("/api/config", body); await loadState(); dlg.close();
+};
+loadState();
+api("/api/session").then(v => showVersion(v, true)).catch(() => {});
+
+// ---- don't lose work on close ----
+let cuesDirty = false;
+const KEEP_FIELDS = ["projName", "cullPrompt", "prompt", "feedback", "finVideo", "finPrompt", "reference", "music", "subVideo"];
+try {
+  const saved = JSON.parse(localStorage.getItem("wcFields") || "{}");
+  for (const id of KEEP_FIELDS) if (saved[id] && !$(id).value) $(id).value = saved[id];
+} catch (e) {}
+function saveFields() {
+  const o = {}; for (const id of KEEP_FIELDS) o[id] = $(id).value;
+  try { localStorage.setItem("wcFields", JSON.stringify(o)); } catch (e) {}
+}
+for (const id of KEEP_FIELDS) $(id).addEventListener("input", saveFields);
+window.addEventListener("beforeunload", e => {
+  const running = $("bar").style.display === "block";
+  if (running || cuesDirty) { e.preventDefault(); e.returnValue = ""; }
+});
+
+$("btnReset").onclick = async () => {
+  if (!confirm("Reset WannCuts?\n\nThis clears the shot analysis for this folder, the preview and every text box. Your photos, videos and saved versions are not touched (reopen them with “Open a saved project”), and your API key and settings are kept.")) return;
+  try { await api("/api/reset", { folder: project ? project.folder : $("folder").value.trim() }); }
+  catch (e) { showErr("err1", e.message); return; }
+  try { localStorage.removeItem("wcFields"); } catch (err) {}
+  project = null; cues = []; cuesDirty = false; ver = null;
+  document.querySelectorAll("main input[type=text], main textarea").forEach(el => el.value = "");
+  $("player").pause(); $("player").removeAttribute("src"); $("player").load();
+  for (const id of ["cullArea", "resultSec"]) $(id).hidden = true;
+  for (const id of ["err0", "err1", "err2", "err3", "err4", "err5", "warn"]) showErr(id, "");
+  $("grid").innerHTML = ""; $("shotRows").innerHTML = ""; $("cues").innerHTML = "";
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+</script>
+</body>
+</html>

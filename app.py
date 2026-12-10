@@ -1,0 +1,794 @@
+"""WannCuts - local app. Run with run.bat (Windows) or `python app.py`."""
+from __future__ import annotations
+
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+import threading
+import traceback
+import webbrowser
+from pathlib import Path
+
+from flask import Flask, abort, jsonify, request, send_file
+
+from wanncuts import config, cull, finish, guide, planner, render, session, subtitles, template
+
+PORT = int(os.environ.get("WANNCUTS_PORT", "8765"))
+TOKEN = secrets.token_urlsafe(18)
+app = Flask(__name__, static_folder=None)
+
+JOB = {"running": False, "kind": "", "message": "", "progress": 0.0, "error": "", "done": False, "result": None}
+MEDIA_OK: set[str] = set()
+_job_lock = threading.Lock()
+
+
+def _progress(msg: str, frac: float) -> None:
+    JOB["message"] = msg
+    JOB["progress"] = round(float(max(0.0, min(1.0, frac))), 4)
+
+
+def start_job(kind: str, fn) -> bool:
+    with _job_lock:
+        if JOB["running"]:
+            return False
+        JOB.update(running=True, kind=kind, message="Starting", progress=0.0, error="", done=False, result=None)
+
+    def run():
+        try:
+            planner.USAGE.clear()
+            JOB["result"] = fn()
+        except Exception as e:  # shown to the user
+            traceback.print_exc()
+            JOB["error"] = str(e) or e.__class__.__name__
+        finally:
+            JOB["running"] = False
+            JOB["done"] = True
+
+    threading.Thread(target=run, daemon=True).start()
+    return True
+
+
+@app.before_request
+def guard():
+    if request.path.startswith("/api/") and request.headers.get("X-WannCuts-Token") != TOKEN:
+        abort(403)
+
+
+@app.get("/")
+def index():
+    html = (config.APP_DIR / "static" / "index.html").read_text(encoding="utf-8")
+    return html.replace("__TOKEN__", TOKEN)
+
+
+def _public_config() -> dict:
+    cfg = config.load_config()
+    key = cfg.get("api_key", "")
+    return {"has_key": bool(key), "key_hint": ("…" + key[-4:]) if len(key) > 8 else "",
+            "model": cfg.get("model"), "models": config.MODELS, "max_photos": cfg.get("max_photos"),
+            "max_segments": cfg.get("max_segments"), "aspects": list(config.ASPECTS.keys()),
+            "last_folder": cfg.get("last_folder", ""), "spent_usd": float(cfg.get("spent_usd") or 0)}
+
+
+@app.get("/api/state")
+def state():
+    return jsonify(_public_config())
+
+
+@app.post("/api/config")
+def set_config():
+    data = request.get_json(force=True) or {}
+    upd = {}
+    if "api_key" in data:
+        upd["api_key"] = str(data["api_key"]).strip()
+    if data.get("model") in config.MODELS:
+        upd["model"] = data["model"]
+    for k in ("max_photos", "max_segments"):
+        if k in data:
+            try:
+                upd[k] = int(max(5, min(150, int(data[k]))))
+            except Exception:
+                pass
+    config.save_config(upd)
+    return jsonify(_public_config())
+
+
+_DIALOG = r"""
+import sys, tkinter as tk
+from tkinter import filedialog
+root = tk.Tk(); root.withdraw(); root.attributes('-topmost', True)
+kind = sys.argv[1]
+if kind == 'folder':
+    p = filedialog.askdirectory(title='Choose the folder with your photos and videos')
+elif kind == 'video':
+    p = filedialog.askopenfilename(title='Choose a video', filetypes=[('Video', '*.mp4 *.mov *.m4v *.mkv *.webm *.avi'), ('All files', '*.*')])
+else:
+    p = filedialog.askopenfilename(title='Choose a music file', filetypes=[('Audio', '*.mp3 *.wav *.m4a *.aac *.flac *.ogg'), ('All files', '*.*')])
+sys.stdout.buffer.write((p or '').encode('utf-8'))
+"""
+
+
+@app.post("/api/browse")
+def browse():
+    kind = (request.get_json(force=True) or {}).get("kind", "folder")
+    if kind not in ("folder", "video", "audio"):
+        abort(400)
+    try:
+        p = subprocess.run([sys.executable, "-c", _DIALOG, kind], capture_output=True, timeout=600)
+        path = p.stdout.decode("utf-8", errors="replace").strip()
+    except Exception:
+        path = ""
+    if path and sys.platform == "win32":
+        path = path.replace("/", "\\")
+    return jsonify({"path": path})
+
+
+def _slim(project: dict) -> dict:
+    keys = ("id", "kind", "name", "thumb", "keep", "reason", "score", "minute", "start", "end", "tag")
+    return {"folder": project["folder"], "stats": project["stats"],
+            "cull_prompt": project.get("cull_prompt", ""), "pairs": project.get("pairs", []),
+            "cull_missing": project.get("cull_missing", ""),
+            "items": [{k: i.get(k) for k in keys if k in i} for i in project["items"]]}
+
+
+@app.post("/api/cull")
+def api_cull():
+    data = request.get_json(force=True) or {}
+    folder = str(data.get("folder", "")).strip().strip('"')
+    brief = str(data.get("cull_prompt", "")).strip()
+    if not folder or not Path(folder).is_dir():
+        return jsonify({"error": "That folder does not exist."}), 400
+    cfg = config.load_config()
+    if brief and not cfg.get("api_key"):
+        return jsonify({"error": "Guided culling needs a Claude API key. Add one in Settings, or clear the "
+                                 "\"What should the cull look for\" box."}), 400
+
+    def work():
+        mp, ms = int(cfg["max_photos"]), int(cfg["max_segments"])
+        scale = 0.75 if brief else 1.0
+        project = cull.cull_folder(folder, mp, ms, lambda m, f: _progress(m, f * scale))
+        if brief:
+            project = guide.guided_select(project, brief, mp, ms, lambda m, f: _progress(m, 0.75 + 0.25 * f))
+            cull.save_project(project)
+        config.save_config({"last_folder": folder})
+        return {"folder": folder}
+
+    if not start_job("cull", work):
+        return jsonify({"error": "Another task is still running."}), 409
+    return jsonify({"ok": True})
+
+
+@app.post("/api/reset")
+def api_reset():
+    if JOB.get("running"):
+        return jsonify({"error": "Wait for the current task to finish first."}), 409
+    folder = str((request.get_json(force=True) or {}).get("folder", "")).strip().strip('"')
+    if folder:
+        d = config.project_dir(folder)
+        if d.exists() and config.WORK_DIR.resolve() in d.resolve().parents:
+            shutil.rmtree(d, ignore_errors=True)
+    SESSION["versions"].clear(); SESSION["cur"] = -1
+    config.save_config({"last_folder": ""})
+    return jsonify({"ok": True})
+
+
+@app.get("/api/job")
+def api_job():
+    return jsonify(JOB)
+
+
+@app.get("/api/project")
+def api_project():
+    folder = request.args.get("folder", "")
+    project = cull.load_project(folder) if folder and Path(folder).is_dir() else None
+    if not project:
+        return jsonify({"error": "No analysis for that folder yet."}), 404
+    return jsonify(_slim(project))
+
+
+@app.post("/api/keep")
+def api_keep():
+    data = request.get_json(force=True) or {}
+    project = cull.load_project(data.get("folder", ""))
+    if not project:
+        abort(404)
+    for it in project["items"]:
+        if it["id"] == data.get("id"):
+            it["keep"] = bool(data.get("keep"))
+            if it["keep"]:
+                it["reason"] = ""
+            elif not it.get("reason"):
+                it["reason"] = "removed by you"
+    cull.save_project(project)
+    return jsonify({"ok": True})
+
+
+@app.get("/thumb")
+def thumb():
+    folder, name = request.args.get("folder", ""), os.path.basename(request.args.get("name", ""))
+    f = config.project_dir(folder) / "thumbs" / name
+    if not f.exists():
+        abort(404)
+    return send_file(f, max_age=3600)
+
+
+SESSION: dict = {"versions": [], "cur": -1}
+REF_CACHE: dict = {}
+KIND_LABEL = {"edit": "Edit", "finish": "Finished video", "subs": "Subtitles"}
+
+
+def _cur() -> dict | None:
+    v, c = SESSION["versions"], SESSION["cur"]
+    return v[c] if 0 <= c < len(v) else None
+
+
+def _base_for_video(video: str) -> str:
+    """Folder that gets WannCuts_output: the video's folder, or the footage folder when the
+    video is itself a WannCuts version (…/WannCuts_output/namev2/namev2.mp4)."""
+    p = Path(video).resolve().parent
+    if p.parent.name.lower() == config.OUTPUT_DIRNAME.lower():
+        return str(p.parent.parent)
+    return str(p)
+
+
+def _same(a: str, b: str) -> bool:
+    try:
+        return Path(a).resolve() == Path(b).resolve()
+    except OSError:
+        return a == b
+
+
+def _add_version(state: dict) -> dict:
+    costs = [u["cost"] for u in planner.USAGE if u.get("cost") is not None]
+    if planner.USAGE:
+        state["claude_cost"] = round(sum(costs), 4) if costs else None
+        state["claude_tokens"] = [sum(u["in"] for u in planner.USAGE), sum(u["out"] for u in planner.USAGE)]
+    vs = SESSION["versions"]
+    if vs and (vs[0]["name"].lower() != state["name"].lower() or not _same(vs[0]["base"], state["base"])):
+        vs.clear()
+    vs.append(state)
+    SESSION["cur"] = len(vs) - 1
+    session.save(state)
+    _allow_media(state)
+    return _view()
+
+
+def _allow_media(state: dict) -> None:
+    for k in ("video", "source"):
+        if state.get(k) and Path(state[k]).exists():
+            MEDIA_OK.add(str(Path(state[k]).resolve()))
+
+
+def _plan_view(plan: dict) -> dict:
+    return {"title": plan["title"], "look": plan["look"], "notes": plan["notes"], "planner": plan["planner"],
+            "duration": plan["duration"], "warnings": plan["warnings"], "aspect": plan["aspect"],
+            "shots": [{"n": k + 1, "id": s["id"] + (" → " + s["after"]["id"] if "after" in s else ""),
+                       "kind": "before/after" if "after" in s else s["kind"], "thumb": s.get("thumb"),
+                       "t": s["timeline_in"], "duration": round(s["duration"], 2),
+                       "speed": s.get("speed", 1.0), "ramp": s.get("ramp", "none"), "motion": s.get("motion"),
+                       "transition": s.get("transition"), "effect": s.get("effect"), "text": s.get("text", ""),
+                       "color": planner.color_text(s.get("color"))}
+                      for k, s in enumerate(plan["shots"])]}
+
+
+def _vtitle(st: dict) -> str:
+    if st.get("legacy"):
+        return f"old edit {st['legacy']}"
+    return session.vname(st["name"], st["n"])
+
+
+def _view() -> dict:
+    st = _cur()
+    if not st:
+        return {"empty": True}
+    v = {"n": st["n"], "name": st["name"], "kind": st["kind"], "label": KIND_LABEL[st["kind"]],
+         "video": st.get("video", ""), "out_dir": st["out_dir"], "cur": SESSION["cur"],
+         "vtitle": _vtitle(st), "history": st.get("history") or [],
+         "claude_cost": st.get("claude_cost"), "claude_tokens": st.get("claude_tokens"),
+         "versions": [{"n": x["n"], "kind": x["kind"], "label": KIND_LABEL[x["kind"]], "title": _vtitle(x)}
+                      for x in SESSION["versions"]]}
+    if st["kind"] == "edit":
+        v.update(plan=_plan_view(st["plan"]), folder=st["folder"], bpm=st.get("bpm"),
+                 reference={k: st["reference"][k] for k in ("duration", "shots", "median_shot")}
+                 if st.get("reference") else None)
+    elif st["kind"] == "finish":
+        plan, an = st["plan"], st["an"]
+        v.update(notes=plan["notes"], planner=plan["planner"], look=plan["look"], duration=an["duration"],
+                 shots=len(an["shots"]), size=st.get("size"), source=st["source"],
+                 extras=[x for x, on in (("vignette", plan["vignette"]), ("grain", plan["grain"]),
+                                         ("original sound muted", plan["original_sound"] == "mute"),
+                                         ("music", bool(st.get("music")))) if on],
+                 touches=[{"shot": s["shot"], "t": round(s["start"], 2), "flash": s["flash"], "effect": s["effect"],
+                           "motion": s["motion"], "text": s["text"], "color": planner.color_text(s.get("color"))}
+                          for s in plan["shots"]])
+    else:
+        v.update(cues=st["cues"], style=st["style"], language=st.get("language", "fr"), srt=st.get("srt", ""),
+                 note=st.get("note", ""), source=st["source"], crop=st.get("crop"),
+                 source_ok=Path(st["source"]).exists())
+    return v
+
+
+def _rename(src: Path, dst: Path) -> Path:
+    try:
+        if dst.exists():
+            dst.unlink()
+        src.rename(dst)
+        return dst
+    except OSError:
+        return src
+
+
+def _run_edit(name: str, folder: str, prompt: str, settings: dict, ref_src: str, music: str,
+              previous: dict | None, feedback: str, reference: dict | None = None,
+              history: list[str] | None = None, used_pairs: list | None = None,
+              manual_raw: dict | None = None) -> dict:
+    project = cull.load_project(folder)
+    if not project:
+        if not Path(folder).is_dir():
+            raise ValueError("The footage folder of this project was not found: " + folder)
+        cfg = config.load_config()
+        project = cull.cull_folder(folder, int(cfg["max_photos"]), int(cfg["max_segments"]),
+                                   lambda m, f: _progress(m, 0.2 * f))
+    pdir = config.project_dir(folder)
+    reference = reference or (REF_CACHE.get(ref_src) if ref_src else None)
+    if ref_src and reference is None:
+        _progress("Studying the reference video", 0.02)
+        if ref_src.lower().startswith(("http://", "https://")):
+            ref_path = template.download_reference(ref_src, pdir / "reference")
+        else:
+            ref_path = Path(ref_src.strip('"'))
+            if not ref_path.exists():
+                raise ValueError("The reference video file was not found.")
+        reference = template.analyze_reference(ref_path, pdir / "reference" / "frames")
+    if ref_src and reference:
+        REF_CACHE[ref_src] = reference
+    beats = None
+    if music:
+        if not Path(music).exists():
+            raise ValueError("The music file was not found.")
+        _progress("Finding the beat", 0.08)
+        beats = template.detect_beats(music)
+    if not manual_raw:
+        _progress("Planning the edit" + (" with Claude" if config.load_config().get("api_key") else ""), 0.12)
+    history = list(history or [])
+    used_pairs = [list(p) for p in (used_pairs or [])]
+    for s in (previous or {}).get("shots", []):   # the pair(s) in the plan being revised
+        p = [s.get("id"), s.get("before_after_with")]
+        if p[1] and p not in used_pairs:
+            used_pairs.append(p)
+    if manual_raw:
+        raw = manual_raw
+        raw["planner"] = "your manual changes"
+        note = "Manual changes made by hand in the shot editor (shots, order, lengths, effects): keep them."
+        if not history or history[-1] != note:
+            history.append(note)
+    else:
+        raw = planner.make_plan(project, prompt, settings, reference, beats, previous=previous, feedback=feedback,
+                                history=history, used_pairs=used_pairs)
+        if feedback.strip():
+            history.append(feedback.strip())
+    plan = planner.normalize_plan(raw, project, settings, beats)
+    n, out = session.new_version_dir(folder, name)
+    res = render.render_plan(plan, project, out, settings, music or None,
+                             lambda m, f: _progress(m, 0.25 + 0.75 * f))
+    stem = session.vname(name, n)
+    final = Path(res["video"])
+    if final.name == "edit.mp4":
+        _rename(out / "edit_no_music.mp4", out / f"{stem}_no_music.mp4")
+    final = _rename(final, out / f"{stem}.mp4")
+    return _add_version({"kind": "edit", "name": name, "n": n, "base": folder, "folder": folder,
+                         "prompt": prompt, "settings": settings, "ref_src": ref_src, "music": music,
+                         "raw": raw, "plan": plan, "reference": reference, "bpm": beats["bpm"] if beats else None,
+                         "video": str(final), "out_dir": str(out), "fcpxml": res["fcpxml"], "history": history,
+                         "used_pairs": used_pairs})
+
+
+def _run_finish(name: str, video: str, prompt: str, settings: dict, music: str,
+                previous: dict | None, feedback: str, an: dict | None = None,
+                history: list[str] | None = None) -> dict:
+    if not Path(video).is_file():
+        raise ValueError("The video of this project was not found: " + video)
+    if not an or not Path(an.get("work", "")).is_dir() or an.get("video") != video:
+        an = finish.analyze(video, _progress)
+    bpm = None
+    if music:
+        if not Path(music).exists():
+            raise ValueError("The music file was not found.")
+        _progress("Finding the beat", 0.2)
+        beats = template.detect_beats(music)
+        bpm = beats["bpm"] if beats else None
+    _progress("Planning the finishing touches" + (" with Claude" if config.load_config().get("api_key") else ""), 0.22)
+    history = list(history or [])
+    raw = finish.make_plan(an, prompt, settings, bpm, previous=previous, feedback=feedback, history=history)
+    if feedback.strip():
+        history.append(feedback.strip())
+    plan = finish.normalize(raw, an)
+    base = _base_for_video(video)
+    n, out = session.new_version_dir(base, name)
+    res = finish.render(an, plan, settings, music or None, _progress, out_dir=out, out_name=session.vname(name, n))
+    return _add_version({"kind": "finish", "name": name, "n": n, "base": base, "source": video, "an": an,
+                         "prompt": prompt, "settings": settings, "music": music, "raw": raw, "plan": plan,
+                         "size": res["size"], "video": res["video"], "out_dir": res["out_dir"], "history": history})
+
+
+def _run_subs(name: str, video: str, language: str, style: str, quality: str, cues: list | None = None,
+              words: list | None = None) -> dict:
+    if not Path(video).is_file():
+        raise ValueError("The video to subtitle was not found: " + video)
+    if cues is None:
+        tr = subtitles.transcribe(video, language, style, quality, lambda m, f: _progress(m, 0.7 * f))
+        cues, words = tr["cues"], tr.get("words")
+    base = _base_for_video(video)
+    n, out = session.new_version_dir(base, name)
+    res = subtitles.burn(video, cues, style, lambda m, f: _progress(m, 0.7 + 0.3 * f),
+                         out_dir=out, out_name=session.vname(name, n))
+    return _add_version({"kind": "subs", "name": name, "n": n, "base": base, "source": video,
+                         "cues": cues, "words": words, "style": style, "language": language, "quality": quality,
+                         "srt": res["srt"], "note": res.get("note", ""), "video": res["video"] or "",
+                         "size": res.get("size"), "crop": res.get("crop"),
+                         "out_dir": res["out_dir"]})
+
+
+def _settings(data: dict) -> dict:
+    aspect = data.get("aspect") if data.get("aspect") in config.ASPECTS else "9:16"
+    length = str(data.get("length") or "auto")
+    if length != "auto":
+        try:
+            length = str(int(max(5, min(180, float(length)))))
+        except Exception:
+            length = "auto"
+    try:
+        ms = max(0.0, float(data.get("music_start") or 0))
+    except Exception:
+        ms = 0.0
+    return {"aspect": aspect, "length": length, "music_start": ms,
+            "clip_sound": "keep" if data.get("clip_sound") == "keep" else "off",
+            "audio_fix": "off" if data.get("audio_fix") == "off" else "on",
+            "framing": "blur" if data.get("framing") == "blur" else "crop"}
+
+
+def _finish_settings(data: dict) -> dict:
+    try:
+        ms = max(0.0, float(data.get("music_start") or 0))
+    except Exception:
+        ms = 0.0
+    return {"aspect": data.get("aspect") if data.get("aspect") in config.ASPECTS else "keep",
+            "framing": "blur" if data.get("framing") == "blur" else "crop", "music_start": ms,
+            "audio_fix": "off" if data.get("audio_fix") == "off" else "on"}
+
+
+def _busy():
+    return jsonify({"error": "Another task is still running."}), 409
+
+
+@app.post("/api/generate")
+def api_generate():
+    data = request.get_json(force=True) or {}
+    folder = str(data.get("folder", "")).strip()
+    prompt = str(data.get("prompt", "")).strip()
+    if not prompt:
+        return jsonify({"error": "Write a prompt first."}), 400
+    name = session.safe_name(data.get("name"), Path(folder).name)
+    settings = _settings(data)
+    ref_src = str(data.get("reference") or "").strip()
+    music = str(data.get("music") or "").strip().strip('"')
+    if not start_job("edit", lambda: _run_edit(name, folder, prompt, settings, ref_src, music, None, "")):
+        return _busy()
+    return jsonify({"ok": True})
+
+
+@app.post("/api/finish")
+def api_finish():
+    data = request.get_json(force=True) or {}
+    video = str(data.get("video") or "").strip().strip('"')
+    prompt = str(data.get("prompt") or "").strip()
+    if not video or not Path(video).is_file():
+        return jsonify({"error": "Choose the video to finish first."}), 400
+    if not prompt:
+        return jsonify({"error": "Write what the video needs."}), 400
+    name = session.safe_name(data.get("name"), Path(video).stem)
+    settings = _finish_settings(data)
+    music = str(data.get("music") or "").strip().strip('"')
+    if not start_job("finish", lambda: _run_finish(name, video, prompt, settings, music, None, "")):
+        return _busy()
+    return jsonify({"ok": True})
+
+
+def _sub_opts(data: dict, st: dict | None = None) -> tuple[str, str, str]:
+    st = st or {}
+    lang = str(data.get("language") or st.get("language") or "fr")
+    style = data.get("style") or st.get("style")
+    style = style if style in ("classic", "tiktok", "keywords") else "tiktok"
+    return lang, style, "better"
+
+
+@app.post("/api/subs/run")
+def api_subs_run():
+    data = request.get_json(force=True) or {}
+    video = str(data.get("video") or "").strip().strip('"')
+    if not video or not Path(video).is_file():
+        return jsonify({"error": "Choose the video to subtitle first."}), 400
+    name = session.safe_name(data.get("name"), Path(video).stem)
+    lang, style, quality = _sub_opts(data)
+    if not start_job("subs", lambda: _run_subs(name, video, lang, style, quality)):
+        return _busy()
+    return jsonify({"ok": True})
+
+
+# ---- updates from GitHub ----
+def _git(*args, timeout: int = 30) -> subprocess.CompletedProcess:
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
+    kw = {"creationflags": 0x08000000} if sys.platform == "win32" else {}   # no console window
+    return subprocess.run(["git", *args], cwd=str(config.APP_DIR), capture_output=True, text=True,
+                          timeout=timeout, env=env, **kw)
+
+
+@app.get("/api/update/check")
+def api_update_check():
+    import shutil as _sh
+    if not _sh.which("git"):
+        return jsonify({"git": False, "message": "Install Git for Windows (git-scm.com) to get updates."})
+    if not (config.APP_DIR / ".git").exists():
+        return jsonify({"git": True, "linked": False,
+                        "message": "Not linked to GitHub yet. Click Update now once to link it."})
+    try:
+        ver = _git("rev-parse", "--short", "HEAD").stdout.strip()
+        f = _git("fetch", "-q", "origin", "main", timeout=40)
+        if f.returncode != 0:
+            return jsonify({"git": True, "linked": True, "version": ver,
+                            "message": "Could not reach GitHub. Click Update now to log in or retry."})
+        behind = int((_git("rev-list", "--count", "HEAD..origin/main").stdout or "0").strip() or 0)
+    except Exception as e:
+        return jsonify({"git": True, "linked": True, "message": f"Could not check: {e}"})
+    return jsonify({"git": True, "linked": True, "version": ver, "behind": behind,
+                    "message": (f"{behind} update{'s' if behind > 1 else ''} available." if behind
+                                else "You have the latest version.")})
+
+
+@app.post("/api/update")
+def api_update():
+    if JOB.get("running"):
+        return jsonify({"error": "Wait for the current task to finish first."}), 409
+    bat = config.APP_DIR / "update.bat"
+    if sys.platform != "win32" or not bat.exists():
+        return jsonify({"error": "Run update.bat in the WannCuts folder."}), 400
+    subprocess.Popen(["cmd", "/c", str(bat)], cwd=str(config.APP_DIR), creationflags=0x00000010)  # new console
+    threading.Timer(1.0, lambda: os._exit(0)).start()   # free the folder so it can be updated
+    return jsonify({"ok": True})
+
+
+@app.get("/api/session")
+def api_session():
+    return jsonify(_view())
+
+
+@app.post("/api/session/open")
+def api_session_open():
+    body = request.get_json(force=True) or {}
+    path = str(body.get("path") or "").strip()
+    if not path:
+        return jsonify({"error": "Choose a WannCuts_output folder or a version folder."}), 400
+    try:
+        versions, idx = session.open_path(path, str(body.get("name") or ""))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    SESSION["versions"], SESSION["cur"] = versions, idx
+    for st in versions:
+        _allow_media(st)
+    return jsonify(_view())
+
+
+@app.post("/api/version/select")
+def api_version_select():
+    try:
+        k = int((request.get_json(force=True) or {}).get("index"))
+    except Exception:
+        k = -1
+    if not 0 <= k < len(SESSION["versions"]):
+        return jsonify({"error": "That version does not exist."}), 400
+    SESSION["cur"] = k
+    return jsonify(_view())
+
+
+@app.post("/api/version/modify")
+def api_version_modify():
+    data = request.get_json(force=True) or {}
+    st = _cur()
+    if not st:
+        return jsonify({"error": "Nothing to modify yet."}), 400
+    S = dict(st)
+    if S["kind"] == "subs":
+        cues = data.get("cues") if isinstance(data.get("cues"), list) else None
+        if not cues:
+            return jsonify({"error": "There are no subtitle lines."}), 400
+        lang, style, quality = _sub_opts(data, S)
+        job = lambda: _run_subs(S["name"], S["source"], lang, style, quality, cues, S.get("words"))  # noqa: E731
+    else:
+        feedback = str(data.get("feedback") or "").strip()
+        if not feedback:
+            return jsonify({"error": "Write what should change."}), 400
+        if not config.load_config().get("api_key"):
+            return jsonify({"error": "Modifying with a prompt needs a Claude API key (Settings)."}), 400
+        if S["kind"] == "edit":
+            job = lambda: _run_edit(S["name"], S["folder"], S["prompt"], S["settings"], S["ref_src"],  # noqa: E731
+                                    S["music"], S["raw"], feedback, S.get("reference"), S.get("history"),
+                                    S.get("used_pairs"))
+        else:
+            job = lambda: _run_finish(S["name"], S["source"], S["prompt"], S["settings"], S["music"],  # noqa: E731
+                                      S["raw"], feedback, S.get("an"), S.get("history"))
+    if not start_job(S["kind"], job):
+        return _busy()
+    return jsonify({"ok": True})
+
+
+def _subs_geometry(st: dict) -> tuple[int, int]:
+    """Frame size the subtitles are drawn for (after black bars are cropped). Older versions did not store it."""
+    if not st.get("size"):
+        info = config.probe(st["source"])
+        w, h = info["width"], info["height"]
+        if abs(info.get("rotation", 0)) in (90, 270):
+            w, h = h, w
+        crop = config.detect_bars(st["source"], float(info.get("duration") or 0))
+        st["size"] = [crop[0], crop[1]] if crop else [w, h]
+        st["crop"] = list(crop) if crop else None
+        try:
+            session.save(st)
+        except OSError:
+            pass
+    return int(st["size"][0]), int(st["size"][1])
+
+
+@app.get("/api/subs/geometry")
+def api_subs_geometry():
+    st = _cur()
+    if not st or st["kind"] != "subs":
+        return jsonify({"error": "No subtitles open."}), 400
+    w, h = _subs_geometry(st)
+    return jsonify({"size": [w, h], "crop": st.get("crop")})
+
+
+@app.post("/api/subs/preview")
+def api_subs_preview():
+    data = request.get_json(force=True) or {}
+    st = _cur()
+    if not st or st["kind"] != "subs" or not isinstance(data.get("cue"), dict):
+        return jsonify({"error": "No subtitles open."}), 400
+    w, h = _subs_geometry(st)
+    style = data.get("style") if data.get("style") in ("classic", "tiktok", "keywords") else st["style"]
+    png = subtitles.preview_png(data["cue"], w, h, style)
+    return app.response_class(png, mimetype="image/png", headers={"Cache-Control": "no-store"})
+
+
+def _editor_data(st: dict) -> dict:
+    """Rows for the hand editor, plus the shots that can be swapped in."""
+    project = cull.load_project(st["folder"]) or {"items": []}
+    by_id = {i["id"]: i for i in project["items"]}
+    rows = []
+    for s in st["plan"]["shots"]:
+        it = by_id.get(s["id"], {})
+        rows.append({"id": s["id"], "after": s["after"]["id"] if "after" in s else "", "kind": s["kind"],
+                     "thumb": s.get("thumb"), "duration": round(s["duration"], 2),
+                     "speed": s.get("speed", 1.0), "ramp": s.get("ramp", "none"),
+                     "motion": s.get("motion") or "none", "transition": s.get("transition", "cut"),
+                     "effect": s.get("effect", "none"), "strength": s.get("strength") or "",
+                     "text": s.get("text", ""), "text_position": s.get("text_position", "bottom"),
+                     "color": s.get("color"),
+                     "start_offset": round(max(0.0, s.get("src_in", 0.0) - it.get("start", 0.0)), 3)
+                     if s["kind"] == "video" and "after" not in s else 0.0})
+    pool = [{"id": i["id"], "kind": i["kind"], "thumb": i.get("thumb"), "tag": i.get("tag", "")}
+            for i in project["items"] if i.get("keep")]
+    return {"rows": rows, "pool": pool, "intensity": st["plan"].get("intensity", "medium"),
+            "look": st["plan"]["look"],
+            "options": {"motion": planner.MOTIONS, "transition": planner.TRANSITIONS, "effect": planner.EFFECTS,
+                        "strength": planner.STRENGTHS, "look": planner.LOOKS, "ramp": planner.RAMPS}}
+
+
+@app.get("/api/version/editor")
+def api_version_editor():
+    st = _cur()
+    if not st or st["kind"] != "edit":
+        return jsonify({"error": "Open an edit first."}), 400
+    return jsonify(_editor_data(st))
+
+
+@app.post("/api/version/manual")
+def api_version_manual():
+    data = request.get_json(force=True) or {}
+    st = _cur()
+    if not st or st["kind"] != "edit":
+        return jsonify({"error": "Open an edit first."}), 400
+    rows = data.get("rows")
+    if not isinstance(rows, list) or not rows:
+        return jsonify({"error": "The edit needs at least one shot."}), 400
+    keep = ("id", "duration", "speed", "ramp", "start_offset", "motion", "transition", "effect", "strength",
+            "text", "text_position", "color")
+    shots = []
+    for r in rows:
+        if not isinstance(r, dict) or not r.get("id"):
+            continue
+        s = {k: r.get(k) for k in keep if r.get(k) not in (None, "")}
+        if r.get("after"):
+            s["before_after_with"] = r["after"]
+        shots.append(s)
+    S = dict(st)
+    raw = dict(S["raw"])
+    raw["shots"] = shots
+    if data.get("intensity") in planner.STRENGTHS:
+        raw["intensity"] = data["intensity"]
+    if data.get("look") in planner.LOOKS:
+        raw["look"] = data["look"]
+    job = lambda: _run_edit(S["name"], S["folder"], S["prompt"], S["settings"], S["ref_src"],  # noqa: E731
+                            S["music"], S["raw"], "", S.get("reference"), S.get("history"),
+                            S.get("used_pairs"), manual_raw=raw)
+    if not start_job("edit", job):
+        return _busy()
+    return jsonify({"ok": True})
+
+
+@app.post("/api/version/subtitle")
+def api_version_subtitle():
+    data = request.get_json(force=True) or {}
+    st = _cur()
+    if not st or not st.get("video") or not Path(st["video"]).exists():
+        return jsonify({"error": "There is no video to subtitle yet."}), 400
+    S = dict(st)
+    lang, style, quality = _sub_opts(data)
+    if not start_job("subs", lambda: _run_subs(S["name"], S["video"], lang, style, quality)):
+        return _busy()
+    return jsonify({"ok": True})
+
+
+@app.get("/media")
+def media():
+    p = Path(request.args.get("path", ""))
+    if not p.exists() or str(p.resolve()) not in MEDIA_OK:
+        abort(404)
+    return send_file(p, conditional=True)
+
+
+@app.post("/api/open")
+def api_open():
+    st = _cur()
+    out = st and st.get("out_dir")
+    if not out or not Path(out).exists():
+        abort(404)
+    if sys.platform == "win32":
+        os.startfile(out)  # noqa: S606 - opens the output folder in Explorer
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", out])
+    else:
+        subprocess.Popen(["xdg-open", out])
+    return jsonify({"ok": True})
+
+
+def _port_free(port: int) -> bool:
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sk:
+        try:
+            sk.bind(("127.0.0.1", port))
+            return True
+        except OSError:
+            return False
+
+
+def main() -> None:
+    config.WORK_DIR.mkdir(exist_ok=True)
+    port = next((p for p in range(PORT, PORT + 40) if _port_free(p)), PORT)
+    url = f"http://127.0.0.1:{port}/"
+    if port != PORT:
+        print(f"\n  Note: another program (probably an older WannCuts that is still open) is using port {PORT}."
+              f"\n  This WannCuts uses port {port} instead. Close the old one, or end it in Task Manager (Python).")
+    print(f"\n  WannCuts is running at {url}\n  Keep this window open while you use it. Close it to quit.\n")
+    if not os.environ.get("WANNCUTS_NO_BROWSER"):
+        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+    try:
+        from waitress import serve
+
+        serve(app, host="127.0.0.1", port=port, threads=8, _quiet=True)
+    except ImportError:
+        app.run(host="127.0.0.1", port=port, threaded=True, debug=False)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,7 @@
+# private / machine-specific: never uploaded
+config.json
+workspace/
+.venv/
+venv/
+__pycache__/
+*.pyc
