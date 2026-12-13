@@ -98,6 +98,44 @@
   .brandrow { gap: 26px; margin-top: 14px; align-items: flex-end; flex-wrap: wrap; }
   .chk { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); margin-top: 12px; cursor: pointer; }
   .chk input { width: auto; accent-color: var(--accent); }
+  dialog.nle { width: 98vw; max-width: 98vw; height: 96vh; max-height: 96vh; padding: 12px 14px; display: none; flex-direction: column; gap: 10px; }
+  dialog.nle[open] { display: flex; }
+  .nlehead { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  label.inl { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; }
+  label.inl select { width: auto; padding: 5px 8px; font-size: 13px; }
+  .nlemain { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 23%) 1fr minmax(240px, 22%); gap: 12px; }
+  .nlepool, .nleview, .nleinsp { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-height: 0; display: flex; flex-direction: column; }
+  .nlepool input[type=search] { padding: 6px 9px; font-size: 13px; }
+  .nlepoolgrid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin-top: 8px; align-content: start; }
+  .ptile { position: relative; aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: #0c0c0e; border: 2px solid transparent; cursor: grab; }
+  .ptile img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .ptile.on { border-color: var(--accent); } .ptile.used::after { content: "●"; position: absolute; right: 4px; bottom: 2px; color: var(--ok); font-size: 11px; }
+  .ptile .id { position: absolute; left: 3px; top: 3px; font: 600 10px/1 ui-monospace, Consolas, monospace; background: rgba(0,0,0,.75); padding: 3px 4px; border-radius: 4px; }
+  .ptile .k { position: absolute; right: 3px; top: 3px; font-size: 9px; font-weight: 700; padding: 2px 4px; border-radius: 4px; background: var(--accent); color: #fff; }
+  .ptile .k.sp { background: #2b6cb0; }
+  .ptile .tg { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; background: rgba(0,0,0,.75); padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nlescreen { flex: 1; min-height: 0; background: #000; border-radius: 8px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .nlescreen video, .nlescreen img { max-width: 100%; max-height: 100%; }
+  .nleinsp { overflow-y: auto; gap: 8px; font-size: 13px; }
+  .nleinsp .field { margin: 0; } .nleinsp select, .nleinsp input { padding: 6px 8px; font-size: 13px; }
+  .nleinsp img { width: 100%; max-height: 150px; object-fit: contain; background: #000; border-radius: 6px; }
+  .nletl { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  .nletrack { position: relative; overflow-x: auto; overflow-y: hidden; height: 112px; user-select: none; }
+  .nleruler { position: relative; height: 18px; font: 10px ui-monospace, monospace; color: var(--muted); }
+  .nleruler span { position: absolute; top: 2px; border-left: 1px solid var(--line); padding-left: 3px; height: 14px; }
+  .nleclips { position: relative; display: flex; height: 82px; padding-right: 60px; }
+  .clip { position: relative; flex: none; height: 78px; margin-top: 2px; border-radius: 6px; overflow: hidden; border: 2px solid #000; background: #0c0c0e center / auto 100% repeat-x; cursor: grab; box-sizing: border-box; }
+  .clip.sel { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); z-index: 2; }
+  .clip.rep { border-color: var(--ok); }
+  .clip.sp { background-color: #1d3b5e; }
+  .clip .cl { position: absolute; left: 0; right: 0; top: 0; font: 600 10px/1.2 ui-monospace, monospace; background: rgba(0,0,0,.7); padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .clip .cs { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; background: rgba(20,60,110,.85); padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .clip .ct { position: absolute; left: 2px; top: 18px; font-size: 9px; font-weight: 700; padding: 1px 4px; border-radius: 3px; background: var(--accent); color: #fff; }
+  .clip .cx { position: absolute; right: 2px; top: 18px; font-size: 9px; padding: 1px 4px; border-radius: 3px; background: rgba(0,0,0,.7); }
+  .clip .trim { position: absolute; right: 0; top: 0; bottom: 0; width: 8px; cursor: ew-resize; background: linear-gradient(90deg, transparent, rgba(255,255,255,.45)); }
+  .clip.lock .trim { display: none; }
+  .nleins { position: absolute; top: 18px; width: 3px; height: 82px; background: var(--ok); border-radius: 2px; pointer-events: none; z-index: 3; }
+  .nlehead2 { position: absolute; top: 0; width: 2px; height: 100px; background: #fff; pointer-events: none; z-index: 4; }
   .edtable { max-height: 60vh; }
   .edtable td { padding: 4px 6px; vertical-align: middle; }
   .edtable select, .edtable input { padding: 5px 6px; font-size: 13px; width: auto; }
@@ -302,23 +340,7 @@
         </div>
       </div>
     </div>
-    <div id="editorBox" hidden>
-      <div class="reshead" style="margin-top:22px">
-        <div><h2 style="font-size:17px">Shot editor</h2>
-          <p class="sub">Change shots by hand: no Claude, no API cost. Swap a shot, reorder, change lengths, moves, transitions and effects, then render.</p></div>
-        <div class="row" style="gap:8px;align-items:flex-end">
-          <div class="field" style="margin:0"><label for="edIntensity">Effects strength</label><select id="edIntensity" style="width:auto"></select></div>
-          <div class="field" style="margin:0"><label for="edLook">Look</label><select id="edLook" style="width:auto"></select></div>
-        </div>
-      </div>
-      <div class="shots edtable"><table><thead><tr><th></th><th>#</th><th></th><th>Shot</th><th>Length</th><th>Speed</th><th>Move</th><th>Transition in</th><th>Effect</th><th>Strength</th><th>Text</th></tr></thead><tbody id="edRows"></tbody></table></div>
-      <div class="row" style="margin-top:10px">
-        <button id="edAdd">+ Add a shot</button>
-        <button class="primary" id="edRender">Render my changes</button>
-        <button id="edClose">Close</button>
-      </div>
-      <div class="error" id="errEd" hidden></div>
-    </div>
+    <div id="editorBox" hidden></div>
   </section>
   <section class="wide">
     <h2>Finish a video you already edited</h2>
@@ -367,6 +389,48 @@
 
 <div id="bar"><div id="barMsg">Working…</div><div class="track"><div class="fill" id="barFill"></div></div></div>
 
+<dialog id="edDlg" class="nle" aria-label="Shot editor">
+  <div class="nlehead">
+    <div><b>Shot editor</b> <span class="hint" style="margin:0">no Claude, no API cost</span></div>
+    <div class="row" style="gap:8px;align-items:center">
+      <span class="hint" id="edTotal" style="margin:0"></span>
+      <label class="inl">Look <select id="edLook"></select></label>
+      <label class="inl">Effects <select id="edIntensity"></select></label>
+      <button type="button" id="edUndo" title="Undo (Ctrl+Z)">Undo</button>
+      <button type="button" id="edClose">Close</button>
+      <button type="button" class="primary" id="edRender">Render my changes</button>
+    </div>
+  </div>
+  <div class="nlemain">
+    <div class="nlepool">
+      <div class="row" style="gap:4px;margin-bottom:6px" id="edPoolTabs">
+        <button type="button" class="tab on" data-f="all">All</button><button type="button" class="tab" data-f="video">Video</button>
+        <button type="button" class="tab" data-f="photo">Photos</button><button type="button" class="tab" data-f="speech">Speech</button>
+      </div>
+      <input type="search" id="edSearch" placeholder="Search tags, words, IDs" spellcheck="false">
+      <div class="nlepoolgrid" id="edPool"></div>
+      <div class="hint" style="margin:6px 0 0">Click to preview · double-click to add after the selected clip · drag onto the timeline (between clips to insert, onto a clip to replace)</div>
+    </div>
+    <div class="nleview">
+      <div class="row" style="gap:4px;margin-bottom:6px"><button type="button" class="tab on" id="edVSrc">Source</button><button type="button" class="tab" id="edVPrg">Program (last render)</button>
+        <span class="hint" id="edVInfo" style="margin:0 0 0 8px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span></div>
+      <div class="nlescreen"><video id="edSrcV" muted playsinline loop></video><img id="edSrcI" alt="" hidden><video id="edPrgV" controls playsinline hidden></video></div>
+      <div class="row" style="gap:6px;margin-top:6px" id="edSrcBtns">
+        <button type="button" id="edPlay">Play / pause</button>
+        <button type="button" id="edIns">Insert after selected</button>
+        <button type="button" id="edRep">Replace selected clip</button>
+        <button type="button" id="edSetAfter" title="Use this shot as the 'after' of a before/after wipe on the selected clip">Use as "after" of selected</button>
+      </div>
+    </div>
+    <div class="nleinsp" id="edInsp"></div>
+  </div>
+  <div class="nletl">
+    <div class="row" style="gap:10px;align-items:center;margin-bottom:4px"><span class="hint" style="margin:0">Timeline · drag clips to reorder · drag a clip's right edge to change its length · Delete removes the selected clip</span>
+      <label class="inl" style="margin-left:auto">Zoom <input type="range" id="edZoom" min="20" max="400" value="90" style="width:140px"></label></div>
+    <div class="nletrack" id="edTrack"><div class="nleruler" id="edRuler"></div><div class="nleclips" id="edClips"></div><div class="nleins" id="edInsMark" hidden></div><div class="nlehead2" id="edPlayhead" hidden></div></div>
+  </div>
+  <div class="error" id="errEd" hidden></div>
+</dialog>
 <dialog id="baDlg" style="width:min(760px,96vw);max-height:94vh;overflow-y:auto">
   <h3>Before/after export</h3>
   <div class="field"><label for="baPair">Pair</label><select id="baPair"></select></div>
@@ -823,80 +887,271 @@ function liveTick() {
 }
 $("btnLive").onclick = () => setLive(!live);
 
-// ---- hand shot editor ----
+// ---- hand shot editor (simplified timeline) ----
 let ed = null;
 const thumbURL = (folder, t) => t ? "/thumb?folder=" + encodeURIComponent(folder) + "&name=" + encodeURIComponent(t) : "";
+const mediaURL = p => "/media?path=" + encodeURIComponent(p);
 function mkSel(opts, val, label, fmt) {
   const sel = document.createElement("select"); sel.setAttribute("aria-label", label);
   for (const o of opts) { const op = document.createElement("option"); op.value = o.v ?? o; op.textContent = fmt ? fmt(o) : nice(o.v ?? o); sel.appendChild(op); }
   sel.value = val ?? ""; return sel;
 }
-function renderEditor() {
-  const tb = $("edRows"); tb.innerHTML = "";
-  const poolOpts = ed.pool.map(p => ({ v: p.id, t: p.id + (p.kind === "video" ? " (video)" : "") + (p.tag ? " · " + p.tag : "") }));
-  const fmtPool = o => o.t;
+const E = { sel: -1, poolSel: "", filter: "all", undo: [], view: "src", dragFrom: null, seg: null };
+let edKey = 0;
+const poolById = id => ed.pool.find(p => p.id === id);
+const edDur = () => ed.rows.reduce((a, r) => a + (+r.duration || 0), 0);
+const pps = () => +$("edZoom").value;
+function snap() { E.undo.push(JSON.stringify(ed.rows)); if (E.undo.length > 80) E.undo.shift(); }
+function fromPool(p, dur) {
+  return { _k: ++edKey, id: p.id, kind: p.kind, thumb: p.thumb, path: p.path, start: p.start, end: p.end, src_duration: p.src_duration,
+           tag: p.tag, speech: p.speech, said: p.said, lock: !!p.speech,
+           duration: p.speech ? +(p.end - p.start).toFixed(2) : (dur || (p.kind === "video" ? Math.min(2, Math.max(0.5, p.end - p.start)) : 1.0)),
+           speed: 1, motion: "none", transition: "cut", effect: "none", strength: "", text: "", text_position: "bottom", start_offset: 0, after: "" };
+}
+function maxOffset(r) { return r.kind === "video" ? Math.max(0, (r.end - r.start) - 0.3) : 0; }
+function maxLen(r) {
+  if (r.kind !== "video") return 8;
+  const avail = (r.src_duration || r.end) - (r.start + (r.start_offset || 0)) - 0.08;
+  return Math.max(0.2, Math.min(8, avail / (r.speed || 1)));
+}
+function edTotal() { $("edTotal").textContent = ed.rows.length + " clips · " + edDur().toFixed(1) + " s"; }
+
+function renderPool() {
+  const q = $("edSearch").value.trim().toLowerCase(), used = new Set(ed.rows.map(r => r.id));
+  const g = $("edPool"); g.innerHTML = "";
+  for (const p of ed.pool) {
+    if (E.filter === "video" && (p.kind !== "video" || p.speech)) continue;
+    if (E.filter === "photo" && p.kind !== "photo") continue;
+    if (E.filter === "speech" && !p.speech) continue;
+    if (q && !(p.id + " " + p.tag + " " + p.said + " " + p.name).toLowerCase().includes(q)) continue;
+    const d = document.createElement("div");
+    d.className = "ptile" + (p.id === E.poolSel ? " on" : "") + (used.has(p.id) ? " used" : "");
+    d.draggable = true; d.title = (p.said || p.tag || p.name) + (used.has(p.id) ? "  (in the edit)" : "");
+    const im = document.createElement("img"); im.loading = "lazy"; im.src = thumbURL(ed.folder, p.thumb); d.appendChild(im);
+    d.insertAdjacentHTML("beforeend", `<span class="id">${p.id}</span>` + (p.speech ? `<span class="k sp">SPEECH</span>` : p.kind === "video" ? `<span class="k">${(p.end - p.start).toFixed(1)}s</span>` : "") + `<span class="tg"></span>`);
+    d.querySelector(".tg").textContent = p.said || p.tag || "";
+    if (!(p.said || p.tag)) d.querySelector(".tg").remove();
+    d.onclick = () => { E.poolSel = p.id; showSource(p); renderPool(); };
+    d.ondblclick = () => insertPool(p, E.sel >= 0 ? E.sel + 1 : ed.rows.length);
+    d.ondragstart = e => { E.dragFrom = { pool: p.id }; e.dataTransfer.effectAllowed = "copy"; e.dataTransfer.setData("text/plain", p.id); };
+    g.appendChild(d);
+  }
+}
+function setView(v) {
+  E.view = v;
+  $("edVSrc").classList.toggle("on", v === "src"); $("edVPrg").classList.toggle("on", v === "prg");
+  $("edPrgV").hidden = v !== "prg"; $("edSrcBtns").style.visibility = v === "src" ? "visible" : "hidden";
+  if (v === "prg") { $("edSrcV").pause(); $("edSrcV").hidden = true; $("edSrcI").hidden = true; }
+  else { $("edPrgV").pause(); if (E.seg) showSource(E.seg.item, E.seg.offset); }
+}
+function showSource(it, offset) {
+  if (E.view !== "src") setView("src");
+  const v = $("edSrcV"), im = $("edSrcI");
+  const from = (it.start || 0) + (offset || 0);
+  E.seg = { item: it, offset: offset || 0, a: from, b: it.kind === "video" ? Math.max(from + 0.3, it.end || from + 3) : 0 };
+  $("edVInfo").textContent = `${it.id} · ${it.name || ""}` + (it.kind === "video" ? ` · ${(it.start || 0).toFixed(1)}–${(it.end || 0).toFixed(1)} s` : "") + (it.said ? ` · “${it.said}”` : it.tag ? ` · ${it.tag}` : "");
+  if (it.kind === "video") {
+    im.hidden = true; v.hidden = false; v.muted = !it.speech;
+    const src = mediaURL(it.path);
+    if (v.dataset.src !== src) { v.dataset.src = src; v.src = src; }
+    const go = () => { v.currentTime = from; v.play().catch(() => {}); };
+    if (v.readyState >= 1) go(); else v.onloadedmetadata = go;
+  } else { v.pause(); v.hidden = true; im.hidden = false; im.src = mediaURL(it.path); }
+}
+$("edSrcV").ontimeupdate = () => { const v = $("edSrcV"); if (E.seg && E.seg.b && v.currentTime >= E.seg.b) v.currentTime = E.seg.a; };
+$("edPlay").onclick = () => { const v = E.view === "src" ? $("edSrcV") : $("edPrgV"); if (v.paused) v.play().catch(() => {}); else v.pause(); };
+$("edVSrc").onclick = () => setView("src");
+$("edVPrg").onclick = () => setView("prg");
+
+function insertPool(p, at) { snap(); ed.rows.splice(at, 0, fromPool(p)); E.sel = at; renderTimeline(); renderInspector(); renderPool(); }
+function replaceWith(k, p) {
+  const r = ed.rows[k]; if (!r) return; snap();
+  const n = fromPool(p, p.speech ? 0 : r.duration);
+  for (const f of ["motion", "transition", "effect", "strength", "text", "text_position"]) n[f] = r[f];
+  if (r.voice) n.voice = r.voice;            // a cutaway over speech keeps the voice under it
+  if (r.voice) { n.duration = r.duration; n.lock = true; }
+  ed.rows[k] = n; E.sel = k; renderTimeline(); renderInspector(); renderPool();
+}
+$("edIns").onclick = () => { const p = E.seg && E.seg.item && poolById(E.seg.item.id); if (p) insertPool(p, E.sel >= 0 ? E.sel + 1 : ed.rows.length); };
+$("edRep").onclick = () => { const p = E.seg && E.seg.item && poolById(E.seg.item.id); if (p && E.sel >= 0) replaceWith(E.sel, p); };
+$("edSetAfter").onclick = () => {
+  const p = E.seg && E.seg.item && poolById(E.seg.item.id), r = ed.rows[E.sel];
+  if (!p || !r || p.id === r.id) return; snap(); r.after = p.id; r.duration = Math.max(2.4, r.duration); renderTimeline(); renderInspector();
+};
+
+function renderRuler(total) {
+  const ru = $("edRuler"); ru.innerHTML = ""; ru.style.width = (total * pps() + 60) + "px";
+  const step = pps() >= 160 ? 0.5 : pps() >= 60 ? 1 : pps() >= 30 ? 2 : 5;
+  for (let t = 0; t <= total + 0.001; t += step) {
+    const sp = document.createElement("span"); sp.style.left = (t * pps()) + "px"; sp.textContent = (t % 1 ? t.toFixed(1) : t) + "s"; ru.appendChild(sp);
+  }
+}
+function clipStart(k) { let t = 0; for (let i = 0; i < k; i++) t += +ed.rows[i].duration || 0; return t; }
+function renderTimeline() {
+  const box = $("edClips"); box.innerHTML = "";
+  const P = pps();
   ed.rows.forEach((r, k) => {
-    const tr = document.createElement("tr"); if (r._changed) tr.className = "changed";
-    const touch = () => { r._changed = true; tr.className = "changed"; };
-    const cell = el => { const td = document.createElement("td"); if (el) td.append(...[].concat(el)); tr.appendChild(td); return td; };
-    const mv = document.createElement("div"); mv.className = "mv";
-    for (const [lab, fn, aria] of [["↑", () => { if (k > 0) { [ed.rows[k - 1], ed.rows[k]] = [ed.rows[k], ed.rows[k - 1]]; r._changed = true; renderEditor(); } }, "Move up"],
-                                    ["↓", () => { if (k < ed.rows.length - 1) { [ed.rows[k + 1], ed.rows[k]] = [ed.rows[k], ed.rows[k + 1]]; r._changed = true; renderEditor(); } }, "Move down"],
-                                    ["✕", () => { ed.rows.splice(k, 1); renderEditor(); }, "Remove shot"]]) {
-      const b = document.createElement("button"); b.type = "button"; b.textContent = lab; b.setAttribute("aria-label", aria + " " + (k + 1)); b.onclick = fn; mv.appendChild(b);
-    }
-    cell(mv); cell(document.createTextNode(String(k + 1)));
-    const im = document.createElement("img"); im.alt = ""; im.src = thumbURL(ed.folder, r.thumb); cell(im);
-    const idSel = mkSel(poolOpts, r.id, "Shot " + (k + 1), fmtPool);
-    if (!ed.pool.some(p => p.id === r.id)) { const op = document.createElement("option"); op.value = r.id; op.textContent = r.id; idSel.prepend(op); idSel.value = r.id; }
-    idSel.onchange = () => { const p = ed.pool.find(x => x.id === idSel.value); r.id = idSel.value; r.kind = p ? p.kind : r.kind; r.thumb = p ? p.thumb : ""; r.start_offset = 0; touch(); im.src = thumbURL(ed.folder, r.thumb); spd.disabled = r.kind !== "video"; };
-    const shotCell = [idSel];
-    if (r.after) {
-      const aSel = mkSel(poolOpts, r.after, "After shot " + (k + 1), fmtPool);
-      aSel.onchange = () => { r.after = aSel.value; touch(); };
-      const arrow = document.createElement("span"); arrow.textContent = " → "; shotCell.push(arrow, aSel);
-    }
-    cell(shotCell);
-    const len = document.createElement("input"); len.type = "number"; len.step = "0.1"; len.min = "0.2"; len.max = "8"; len.value = r.duration; len.setAttribute("aria-label", "Length of shot " + (k + 1) + " in seconds");
-    len.oninput = () => { r.duration = parseFloat(len.value) || r.duration; touch(); };
-    if (r.lock) { len.disabled = true; len.title = "Set by the speech underneath"; }
-    const lenCell = [len];
-    if (r.voice || r.speech_from != null) {
-      const ic = document.createElement("span"); ic.textContent = " 🔊"; ic.title = r.said ? "Says: " + r.said : "Voice continues under this shot"; lenCell.push(ic);
-    }
-    cell(lenCell);
-    const spd = document.createElement("input"); spd.type = "number"; spd.step = "0.25"; spd.min = "0.25"; spd.max = "8"; spd.value = r.speed || 1; spd.disabled = r.kind !== "video" || !!r.after; spd.setAttribute("aria-label", "Speed of shot " + (k + 1));
-    spd.oninput = () => { r.speed = parseFloat(spd.value) || 1; touch(); }; cell(spd);
-    for (const [key, opts, lab] of [["motion", ed.options.motion, "Move"], ["transition", ed.options.transition, "Transition"], ["effect", ed.options.effect, "Effect"]]) {
-      const sel = mkSel(opts, r[key] || opts[0], lab + " of shot " + (k + 1)); sel.onchange = () => { r[key] = sel.value; touch(); }; cell(sel);
-    }
-    const st = mkSel([{ v: "", t: "edit default" }, ...ed.options.strength.map(x => ({ v: x, t: x }))], r.strength || "", "Strength of shot " + (k + 1), o => o.t);
-    st.onchange = () => { r.strength = st.value; touch(); }; cell(st);
-    const tx = document.createElement("input"); tx.type = "text"; tx.className = "edtext"; tx.value = r.text || ""; tx.placeholder = "—"; tx.setAttribute("aria-label", "Text on shot " + (k + 1));
-    tx.oninput = () => { r.text = tx.value; touch(); }; cell(tx);
-    tb.appendChild(tr);
+    const c = document.createElement("div");
+    c.className = "clip" + (k === E.sel ? " sel" : "") + (r.speech ? " sp" : "") + (r.lock ? " lock" : "");
+    c.style.width = Math.max(14, r.duration * P) + "px";
+    if (r.thumb) c.style.backgroundImage = `url("${thumbURL(ed.folder, r.thumb)}")`;
+    c.draggable = true; c.dataset.k = k;
+    c.title = `${k + 1}. ${r.id} · ${(+r.duration).toFixed(2)} s` + (r.said ? ` · “${r.said}”` : r.tag ? ` · ${r.tag}` : "") + (r.voice ? " · voice continues under it" : "") + (r.after ? ` · before/after with ${r.after}` : "");
+    c.innerHTML = `<div class="cl"></div>` + (r.transition && r.transition !== "cut" ? `<span class="ct" title="Transition in"></span>` : "") +
+      ([r.effect !== "none" ? r.effect : "", r.motion !== "none" ? r.motion : "", r.text ? "T" : "", r.voice ? "🔊" : "", r.after ? "B/A" : ""].filter(Boolean).length ? `<span class="cx"></span>` : "") +
+      (r.said ? `<div class="cs"></div>` : "") + `<div class="trim" title="Drag to change the length"></div>`;
+    c.querySelector(".cl").textContent = `${k + 1} · ${r.id} · ${(+r.duration).toFixed(1)}s`;
+    if (c.querySelector(".ct")) c.querySelector(".ct").textContent = nice(r.transition);
+    if (c.querySelector(".cx")) c.querySelector(".cx").textContent = [r.effect !== "none" ? nice(r.effect) : "", r.motion !== "none" ? nice(r.motion) : "", r.text ? "T" : "", r.voice ? "🔊" : "", r.after ? "B/A" : ""].filter(Boolean).join(" · ");
+    if (c.querySelector(".cs")) c.querySelector(".cs").textContent = r.said;
+    c.onclick = () => { E.sel = k; renderTimeline(); renderInspector(); selectSeek(k); };
+    c.ondragstart = e => { if (E.trimming) { e.preventDefault(); return; } E.dragFrom = { clip: k }; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", "clip" + k); };
+    const tr = c.querySelector(".trim");
+    tr.onpointerdown = e => {
+      if (r.lock) return;
+      e.preventDefault(); e.stopPropagation(); tr.setPointerCapture(e.pointerId);
+      snap(); E.trimming = true; const x0 = e.clientX, d0 = +r.duration, mx = Math.max(d0, maxLen(r));
+      tr.onpointermove = ev => { r.duration = +Math.max(0.2, Math.min(mx, d0 + (ev.clientX - x0) / pps())).toFixed(2); c.style.width = Math.max(14, r.duration * pps()) + "px"; c.querySelector(".cl").textContent = `${k + 1} · ${r.id} · ${r.duration.toFixed(1)}s`; edTotal(); };
+      tr.onpointerup = () => { tr.onpointermove = null; E.trimming = false; E.sel = k; renderTimeline(); renderInspector(); };
+    };
+    box.appendChild(c);
   });
+  renderRuler(edDur()); edTotal();
+}
+function dropIndex(clientX) {
+  const box = $("edClips"), rect = box.getBoundingClientRect(), x = clientX - rect.left;
+  let t = 0, P = pps();
+  for (let k = 0; k < ed.rows.length; k++) {
+    const w = Math.max(14, ed.rows[k].duration * P);
+    if (x < t + w) {
+      const f = (x - t) / w;
+      return { k, at: f < 0.3 ? k : f > 0.7 ? k + 1 : null, edge: f < 0.3 ? t : t + w };
+    }
+    t += w;
+  }
+  return { k: ed.rows.length, at: ed.rows.length, edge: t };
+}
+const trk = $("edTrack");
+trk.ondragover = e => {
+  if (!E.dragFrom) return; e.preventDefault();
+  const tr = trk.getBoundingClientRect();
+  if (e.clientX > tr.right - 50) trk.scrollLeft += 18; else if (e.clientX < tr.left + 50) trk.scrollLeft -= 18;
+  const d = dropIndex(e.clientX), m = $("edInsMark");
+  document.querySelectorAll(".clip.rep").forEach(x => x.classList.remove("rep"));
+  if (d.at === null && E.dragFrom.pool) { m.hidden = true; const c = $("edClips").children[d.k]; if (c) c.classList.add("rep"); }
+  else { const at = d.at ?? d.k; let x = 0; for (let i = 0; i < at; i++) x += Math.max(14, ed.rows[i].duration * pps()); m.style.left = (x - 1) + "px"; m.hidden = false; }
+};
+trk.ondragleave = e => { if (!trk.contains(e.relatedTarget)) { $("edInsMark").hidden = true; document.querySelectorAll(".clip.rep").forEach(x => x.classList.remove("rep")); } };
+trk.ondrop = e => {
+  e.preventDefault(); $("edInsMark").hidden = true;
+  const src = E.dragFrom; E.dragFrom = null; if (!src) return;
+  const d = dropIndex(e.clientX);
+  if (src.pool) {
+    const p = poolById(src.pool); if (!p) return;
+    if (d.at === null) replaceWith(d.k, p); else insertPool(p, d.at);
+  } else if (src.clip != null) {
+    let at = d.at ?? (d.k > src.clip ? d.k + 1 : d.k);
+    if (at === src.clip || at === src.clip + 1) { renderTimeline(); return; }
+    snap(); const [r] = ed.rows.splice(src.clip, 1); if (at > src.clip) at--; ed.rows.splice(at, 0, r); E.sel = at; renderTimeline(); renderInspector();
+  }
+};
+document.addEventListener("dragend", () => { E.dragFrom = null; $("edInsMark").hidden = true; document.querySelectorAll(".clip.rep").forEach(x => x.classList.remove("rep")); });
+
+function selectSeek(k) {
+  const r = ed.rows[k]; if (!r) return;
+  if (E.view === "prg") { $("edPrgV").currentTime = clipStart(k); return; }
+  const it = poolById(r.id) || r; showSource({ ...it, ...{ id: r.id } }, r.start_offset || 0);
+}
+function renderInspector() {
+  const box = $("edInsp"); box.innerHTML = "";
+  const r = ed.rows[E.sel];
+  if (!r) { box.innerHTML = '<div class="hint" style="margin:0">Click a clip on the timeline to change it.</div>'; return; }
+  const k = E.sel, ch = fn => () => { snap(); fn(); renderTimeline(); };
+  const head = document.createElement("div");
+  head.innerHTML = `<img alt=""><div style="margin-top:6px"><b>Clip ${k + 1}</b> · <span class="mono"></span></div><div class="hint" style="margin:2px 0 0"></div>`;
+  head.querySelector("img").src = thumbURL(ed.folder, r.thumb); head.querySelector(".mono").textContent = r.id + (r.after ? " → " + r.after : "");
+  head.querySelector(".hint").textContent = r.said ? "Says: “" + r.said + "”" : r.tag || "";
+  box.appendChild(head);
+  const field = (label, el) => { const f = document.createElement("div"); f.className = "field"; const l = document.createElement("label"); l.textContent = label; f.append(l, el); box.appendChild(f); return el; };
+  const num = (v, step, min, max) => { const i = document.createElement("input"); i.type = "number"; i.step = step; i.min = min; i.max = max; i.value = v; return i; };
+  const len = field("Length (seconds)", num((+r.duration).toFixed(2), "0.1", "0.2", maxLen(r).toFixed(2)));
+  if (r.lock) { len.disabled = true; len.title = r.speech ? "Set by what is said" : "Set by the voice underneath"; }
+  len.onchange = ch(() => { r.duration = Math.max(0.2, Math.min(maxLen(r), parseFloat(len.value) || r.duration)); });
+  if (r.kind === "video" && !r.after && !r.speech) {
+    const sp = field("Speed", mkSel([0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4].map(x => ({ v: String(x), t: x + "×" })), String(r.speed || 1), "Speed", o => o.t));
+    sp.onchange = ch(() => { r.speed = parseFloat(sp.value); r.duration = Math.min(r.duration, maxLen(r)); });
+    const mo = maxOffset(r);
+    if (mo > 0.05) {
+      const off = document.createElement("input"); off.type = "range"; off.min = 0; off.max = mo.toFixed(2); off.step = "0.05"; off.value = r.start_offset || 0;
+      field(`Part of the clip (starts ${(+r.start_offset || 0).toFixed(1)} s in)`, off);
+      off.oninput = () => { r.start_offset = +off.value; off.previousSibling.textContent = `Part of the clip (starts ${r.start_offset.toFixed(1)} s in)`; showSource({ ...(poolById(r.id) || r) }, r.start_offset); };
+      off.onpointerdown = () => snap();
+      off.onchange = () => { renderTimeline(); };
+    }
+  }
+  for (const [key, opts, lab] of [["motion", ed.options.motion, "Camera move"], ["transition", ed.options.transition, "Transition into this clip"], ["effect", ed.options.effect, "Effect"]]) {
+    const sel = field(lab, mkSel(opts, r[key] || opts[0], lab)); sel.onchange = ch(() => { r[key] = sel.value; });
+  }
+  const st = field("Strength", mkSel([{ v: "", t: "edit default" }, ...ed.options.strength.map(x => ({ v: x, t: x }))], r.strength || "", "Strength", o => o.t));
+  st.onchange = ch(() => { r.strength = st.value; });
+  const tx = field("Text on screen", document.createElement("input")); tx.type = "text"; tx.value = r.text || ""; tx.placeholder = "—";
+  tx.onchange = ch(() => { r.text = tx.value; });
+  const tp = field("Text position", mkSel(["top", "center", "bottom"], r.text_position || "bottom", "Text position")); tp.onchange = ch(() => { r.text_position = tp.value; });
+  const row = document.createElement("div"); row.className = "row"; row.style.gap = "6px";
+  const btn = (t, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = fn; row.appendChild(b); };
+  if (r.after) btn("Remove before/after", ch(() => { r.after = ""; }));
+  btn("Duplicate", () => { snap(); ed.rows.splice(k + 1, 0, { ...r, _k: ++edKey }); E.sel = k + 1; renderTimeline(); renderInspector(); });
+  btn("Delete", () => delSel());
+  box.appendChild(row);
+}
+function delSel() { if (E.sel < 0 || !ed.rows[E.sel]) return; snap(); ed.rows.splice(E.sel, 1); E.sel = Math.min(E.sel, ed.rows.length - 1); renderTimeline(); renderInspector(); renderPool(); }
+function edUndo() { if (!E.undo.length) return; ed.rows = JSON.parse(E.undo.pop()); E.sel = Math.min(E.sel, ed.rows.length - 1); renderTimeline(); renderInspector(); renderPool(); }
+$("edUndo").onclick = edUndo;
+$("edZoom").oninput = () => renderTimeline();
+$("edSearch").oninput = renderPool;
+document.querySelectorAll("#edPoolTabs .tab").forEach(t => t.onclick = () => {
+  document.querySelectorAll("#edPoolTabs .tab").forEach(x => x.classList.remove("on")); t.classList.add("on"); E.filter = t.dataset.f; renderPool();
+});
+$("edDlg").addEventListener("keydown", e => {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !typing) { e.preventDefault(); edUndo(); }
+  else if ((e.key === "Delete" || e.key === "Backspace") && !typing) { e.preventDefault(); delSel(); }
+  else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !typing && ed.rows.length) {
+    e.preventDefault(); E.sel = Math.max(0, Math.min(ed.rows.length - 1, E.sel + (e.key === "ArrowLeft" ? -1 : 1))); renderTimeline(); renderInspector(); selectSeek(E.sel);
+  } else if (e.key === " " && !typing) { e.preventDefault(); $("edPlay").onclick(); }
+  else if (e.key === "Escape") { e.preventDefault(); closeEditor(); }
+});
+$("edPrgV").ontimeupdate = () => {
+  const t = $("edPrgV").currentTime, h = $("edPlayhead"); h.hidden = false; h.style.left = (t * pps()) + "px";
+};
+function closeEditor() {
+  if (E.undo.length && !confirm("Close the editor? Your changes are not rendered yet.")) return;
+  $("edSrcV").pause(); $("edPrgV").pause(); $("edDlg").close();
 }
 async function openEditor() {
   showErr("errEd", "");
   try {
     ed = await api("/api/version/editor"); ed.folder = ver.folder;
+    ed.rows.forEach(r => r._k = ++edKey);
     $("edIntensity").innerHTML = ""; ed.options.strength.forEach(x => $("edIntensity").add(new Option(x, x))); $("edIntensity").value = ed.intensity;
     $("edLook").innerHTML = ""; ed.options.look.forEach(x => $("edLook").add(new Option(nice(x), x))); $("edLook").value = ed.look;
-    renderEditor(); $("editorBox").hidden = false; $("editorBox").scrollIntoView({ behavior: "smooth", block: "start" });
+    E.sel = ed.rows.length ? 0 : -1; E.undo = []; E.poolSel = ""; E.seg = null;
+    $("edPrgV").src = ed.video ? mediaURL(ed.video) + "&t=" + Date.now() : ""; $("edPlayhead").hidden = true;
+    $("edDlg").showModal();
+    const w = $("edTrack").clientWidth - 70, tot = edDur();
+    $("edZoom").value = Math.max(20, Math.min(400, Math.floor(w / Math.max(1, tot))));
+    setView("src"); renderPool(); renderTimeline(); renderInspector(); if (E.sel >= 0) selectSeek(0);
   } catch (e) { showErr("err3", e.message); }
 }
-$("btnHand").onclick = () => { if ($("editorBox").hidden) openEditor(); else $("editorBox").hidden = true; };
-$("edClose").onclick = () => { $("editorBox").hidden = true; };
-$("edAdd").onclick = () => {
-  if (!ed || !ed.pool.length) return;
-  const used = new Set(ed.rows.map(r => r.id)), p = ed.pool.find(x => !used.has(x.id)) || ed.pool[0];
-  ed.rows.push({ id: p.id, kind: p.kind, thumb: p.thumb, duration: 1.0, speed: 1, motion: "none", transition: "cut", effect: "none", strength: "", text: "", start_offset: 0, after: "", _changed: true });
-  renderEditor(); $("edRows").lastChild.scrollIntoView({ block: "nearest" });
-};
+$("btnHand").onclick = () => openEditor();
+$("edClose").onclick = closeEditor;
+$("edDlg").addEventListener("cancel", e => { e.preventDefault(); closeEditor(); });
 $("edRender").onclick = () => {
-  const rows = ed.rows.map(({ _changed, thumb, kind, ...r }) => r);
-  runJob("/api/version/manual", { rows, intensity: $("edIntensity").value, look: $("edLook").value }, "errEd", () => { $("editorBox").hidden = true; });
+  if (!ed.rows.length) { showErr("errEd", "The edit needs at least one shot."); return; }
+  const keep = ["id", "duration", "speed", "ramp", "start_offset", "motion", "transition", "effect", "strength", "text", "text_position", "color", "speech_from", "speech_dur", "voice", "after"];
+  const rows = ed.rows.map(r => Object.fromEntries(keep.filter(f => r[f] !== undefined).map(f => [f, r[f]])));
+  $("edSrcV").pause(); $("edPrgV").pause(); $("edDlg").close();
+  runJob("/api/version/manual", { rows, intensity: $("edIntensity").value, look: $("edLook").value }, "err3", () => {});
 };
 
 // ---- brand kits ----
@@ -983,7 +1238,7 @@ function showVersion(v, quiet) {
   $("tableWrap").hidden = isSubs; $("cueBox").hidden = !isSubs; $("modWrap").hidden = isSubs;
   $("btnAddSubs").hidden = isSubs; $("subLang3").hidden = isSubs; $("btnHand").hidden = v.kind !== "edit"; $("btnSaveStyle").hidden = v.kind !== "edit";
   reviewRefresh();
-  if (v.kind !== "edit") $("editorBox").hidden = true; $("btnLive").hidden = !(isSubs && v.source_ok);
+ $("btnLive").hidden = !(isSubs && v.source_ok);
   $("btnRevise").textContent = isSubs ? "Apply subtitle changes" : "Apply changes";
   showErr("warn", ""); showErr("err3", "");
   const hasPost = !!(v.cover || v.caption || (v.hashtags && v.hashtags.length));

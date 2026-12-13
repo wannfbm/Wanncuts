@@ -891,9 +891,20 @@ def _editor_data(st: dict) -> dict:
                      "speech_from": s.get("speech_from"), "speech_dur": s.get("speech_dur"), "voice": s.get("voice"),
                      "start_offset": round(max(0.0, s.get("src_in", 0.0) - it.get("start", 0.0)), 3)
                      if s["kind"] == "video" and "after" not in s else 0.0})
-    pool = [{"id": i["id"], "kind": i["kind"], "thumb": i.get("thumb"), "tag": i.get("tag", "")}
-            for i in project["items"] if i.get("keep")]
-    return {"rows": rows, "pool": pool, "intensity": st["plan"].get("intensity", "medium"),
+    pool = []
+    for i in project["items"]:
+        if not i.get("keep"):
+            continue
+        MEDIA_OK.add(str(Path(i["path"]).resolve()))   # so the editor can preview the source
+        pool.append({"id": i["id"], "kind": i["kind"], "thumb": i.get("thumb"), "tag": i.get("tag", ""),
+                     "speech": bool(i.get("speech")), "said": i.get("text", ""), "path": i["path"],
+                     "name": i.get("name", ""), "start": i.get("start", 0.0), "end": i.get("end", 0.0),
+                     "src_duration": i.get("src_duration") or 0.0, "minute": i.get("minute")})
+    for r in rows:
+        it = by_id.get(r["id"], {})
+        r.update(path=it.get("path", ""), start=it.get("start", 0.0), end=it.get("end", 0.0),
+                 src_duration=it.get("src_duration") or 0.0, tag=it.get("tag", ""), speech=bool(it.get("speech")))
+    return {"rows": rows, "pool": pool, "intensity": st["plan"].get("intensity", "medium"), "video": st.get("video", ""),
             "look": st["plan"]["look"],
             "options": {"motion": planner.MOTIONS, "transition": planner.TRANSITIONS, "effect": planner.EFFECTS,
                         "strength": planner.STRENGTHS, "look": planner.LOOKS, "ramp": planner.RAMPS}}
