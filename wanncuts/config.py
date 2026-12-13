@@ -37,6 +37,7 @@ DEFAULT_CONFIG = {
     "max_segments": 60,
     "last_folder": "",
     "spent_usd": 0.0,
+    "encoder": "auto",   # auto = graphics card when it works, cpu = always the processor
 }
 
 _lock = threading.Lock()
@@ -81,6 +82,10 @@ def ffmpeg_exe() -> str:
     global _ffmpeg_cache
     if _ffmpeg_cache:
         return _ffmpeg_cache
+    own = APP_DIR / "ffmpeg" / "bin" / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
+    if own.exists():   # a full build downloaded from Settings (has the graphics card encoders)
+        _ffmpeg_cache = str(own)
+        return _ffmpeg_cache
     try:
         import imageio_ffmpeg
 
@@ -99,10 +104,17 @@ def _no_window() -> dict:
 
 def run_ffmpeg(args: list[str], timeout: int | None = None, cwd: str | None = None) -> subprocess.CompletedProcess:
     cmd = [ffmpeg_exe(), "-hide_banner", "-nostdin", "-y"] + [str(a) for a in args]
-    return subprocess.run(
+    p = subprocess.run(
         cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
         timeout=timeout, cwd=cwd, **_no_window(),
     )
+    if p.returncode != 0:
+        alt = _cpu_swap(args)
+        if alt is not None:   # the graphics card refused this job: redo it on the processor, and stop using it
+            _gpu["failed"] = True
+            print("GPU encoding failed, switching to the processor:", "\n".join(p.stderr.splitlines()[-4:]))
+            return run_ffmpeg(alt, timeout=timeout, cwd=cwd)
+    return p
 
 
 def run_ffmpeg_checked(args: list[str], what: str = "ffmpeg", timeout: int | None = None,
@@ -128,6 +140,10 @@ def run_ffmpeg_progress(args: list[str], total: float, on_progress, what: str = 
             h, mi, sec = m[-1]
             on_progress(min(1.0, (int(h) * 3600 + int(mi) * 60 + float(sec)) / total))
     if p.wait() != 0:
+        alt = _cpu_swap(args)
+        if alt is not None:
+            _gpu["failed"] = True
+            return run_ffmpeg_progress(alt, total, on_progress, what)
         lines = [l for l in tail.decode("utf-8", "replace").replace("\r", "\n").splitlines() if l.strip()]
         raise RuntimeError(f"{what} failed:\n" + "\n".join(lines[-10:]))
 
@@ -180,12 +196,78 @@ def probe(path: str | Path) -> dict:
     return info
 
 
-def video_enc(w: int, h: int) -> list[str]:
-    """H.264 settings that look clean but stay a sane size and play smoothly.
-    About 14 Mbit/s at 1080p (Instagram/TikTok quality), scaled with the pixel count."""
-    mr = max(8, min(40, round(14 * (w * h) / (1920 * 1080))))
+GPU_CODECS = ("h264_amf", "h264_nvenc", "h264_qsv")
+_gpu = {"probed": False, "codec": None, "failed": False}
+
+
+def _cpu_enc(mr: int) -> list[str]:
     return ["-c:v", "libx264", "-preset", "fast", "-crf", "20", "-maxrate", f"{mr}M", "-bufsize", f"{2 * mr}M",
             "-profile:v", "high", "-pix_fmt", "yuv420p"]
+
+
+def _gpu_enc(codec: str, mr: int) -> list[str]:
+    rate = ["-b:v", f"{max(4, int(mr * 0.85))}M", "-maxrate", f"{mr}M", "-bufsize", f"{2 * mr}M"]
+    if codec == "h264_amf":
+        return ["-c:v", codec, "-quality", "quality", "-rc", "vbr_peak", *rate, "-profile:v", "high",
+                "-pix_fmt", "yuv420p"]
+    if codec == "h264_nvenc":
+        return ["-c:v", codec, "-preset", "p5", "-rc", "vbr", "-cq", "21", *rate, "-profile:v", "high",
+                "-pix_fmt", "yuv420p"]
+    return ["-c:v", codec, "-preset", "medium", *rate, "-pix_fmt", "nv12"]
+
+
+def gpu_codec() -> str | None:
+    """The graphics card's H.264 encoder if ffmpeg has one AND it really works on this PC (tested once)."""
+    if _gpu["failed"]:
+        return None
+    if not _gpu["probed"]:
+        _gpu["probed"] = True
+        try:
+            enc = subprocess.run([ffmpeg_exe(), "-hide_banner", "-encoders"], capture_output=True, text=True,
+                                 timeout=30, **_no_window()).stdout
+        except Exception:
+            enc = ""
+        for codec in GPU_CODECS:
+            if f" {codec} " not in enc:
+                continue
+            t = subprocess.run([ffmpeg_exe(), "-hide_banner", "-nostdin", "-y", "-f", "lavfi", "-i",
+                                "color=c=gray:s=640x360:r=30:d=0.5", *_gpu_enc(codec, 8), "-f", "null", "-"],
+                               capture_output=True, timeout=60, **_no_window())
+            if t.returncode == 0:
+                _gpu["codec"] = codec
+                break
+    return _gpu["codec"]
+
+
+def gpu_status() -> dict:
+    c = gpu_codec()
+    names = {"h264_amf": "AMD graphics card (AMF)", "h264_nvenc": "NVIDIA graphics card (NVENC)",
+             "h264_qsv": "Intel graphics (Quick Sync)"}
+    return {"available": bool(c), "name": names.get(c, ""), "failed": _gpu["failed"],
+            "custom_ffmpeg": Path(ffmpeg_exe()).parent.parent == APP_DIR / "ffmpeg"}
+
+
+def video_enc(w: int, h: int) -> list[str]:
+    """H.264 settings that look clean but stay a sane size and play smoothly.
+    About 14 Mbit/s at 1080p (Instagram/TikTok quality), scaled with the pixel count.
+    Uses the graphics card's encoder when there is a working one (much faster), else the processor."""
+    mr = max(8, min(40, round(14 * (w * h) / (1920 * 1080))))
+    if load_config().get("encoder", "auto") != "cpu":
+        c = gpu_codec()
+        if c:
+            return _gpu_enc(c, mr)
+    return _cpu_enc(mr)
+
+
+def _cpu_swap(args: list[str]) -> list[str] | None:
+    """Replace a graphics-card encoder block in ffmpeg arguments by the processor one."""
+    a = [str(x) for x in args]
+    for i in range(len(a) - 1):
+        if a[i] == "-c:v" and a[i + 1] in GPU_CODECS:
+            j = a.index("-pix_fmt", i) + 2
+            mr = int(a[a.index("-maxrate", i) + 1].rstrip("M"))
+            return a[:i] + _cpu_enc(mr) + a[j:]
+    return None
 
 
 def fit_long_side(w: int, h: int, limit: int = 1920) -> tuple[int, int]:

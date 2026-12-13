@@ -13,7 +13,8 @@ from .render import LOOKS, _even, _geometry, _hdr_chain, _needs_blur, text_png
 from .subtitles import _free_name
 
 MAX_SHEET_SHOTS = 40
-EFFECTS = ["none", "rgb_split"]  # "shake" removed: too aggressive
+EFFECTS = ["none", "rgb_split", "shake", "glitch"]
+TRANSITIONS = ["cut", "flash", "dip_black", "whip_left", "whip_right", "zoom_blur", "blur", "light_leak"]
 MOTIONS = ["none", "punch_in", "zoom_in", "zoom_out"]
 
 TOOL = {
@@ -26,6 +27,8 @@ TOOL = {
             "vignette": {"type": "boolean"},
             "grain": {"type": "boolean"},
             "original_sound": {"type": "string", "enum": ["keep", "mute"]},
+            "intensity": {"type": "string", "enum": planner.STRENGTHS,
+                          "description": "Default strength of transitions and effects."},
             "shots": {
                 "type": "array",
                 "description": "Only the shots that get something. Shots not listed stay as they are.",
@@ -33,8 +36,11 @@ TOOL = {
                     "type": "object",
                     "properties": {
                         "shot": {"type": "integer", "description": "Shot number from the list."},
-                        "flash": {"type": "boolean", "description": "White flash on the cut into this shot."},
+                        "flash": {"type": "boolean", "description": "White flash on the cut into this shot (same as transition flash)."},
+                        "transition": {"type": "string", "enum": TRANSITIONS,
+                                       "description": "Transition on the cut INTO this shot (not for shot 1)."},
                         "effect": {"type": "string", "enum": EFFECTS},
+                        "strength": {"type": "string", "enum": planner.STRENGTHS},
                         "color": planner.COLOR_SCHEMA,
                         "motion": {"type": "string", "enum": MOTIONS},
                         "text": {"type": "string", "description": "Short on-screen text (max ~4 words)."},
@@ -56,7 +62,7 @@ TOOL = {
 
 SYSTEM = """You are a short-form video finisher. The user gives you a video that is already cut, as a numbered shot list with one still per shot, and asks for finishing touches. Call submit_finish_plan.
 
-What you can add: one color look for the whole video, a color correction on any single shot (exposure, contrast, saturation, warmth: use it to match shots to each other, or when the user asks to change one clip's color), vignette, film grain, a white flash on the cut into a shot, an RGB-split accent on a shot (there is no shake effect), a punch-in or slow zoom on a shot, short bold text over a shot, and whether the original sound stays. You cannot re-order, trim or remove shots.
+What you can add: one color look for the whole video, a color correction on any single shot (exposure, contrast, saturation, warmth: use it to match shots to each other, or when the user asks to change one clip's color), vignette, film grain, a transition on the cut into a shot (flash, dip_black, whip_left/whip_right = fast camera whip with motion blur, zoom_blur = punchy zoom-through, blur = soft blur in and out, light_leak = warm glow), an effect on a shot (rgb_split accent, soft shake for impact, glitch bursts), a punch-in or slow zoom on a shot, short bold text over a shot, and whether the original sound stays. Strength of transitions and effects: "intensity" for the whole video and "strength" per shot (subtle, medium, strong); calm videos use subtle, hype videos medium, strong only when asked. Keep most cuts plain and effects for a few key moments. You cannot re-order, trim or remove shots.
 
 Rules: do what the prompt asks and little else. Accents work when rare: flashes on a few strong cuts (reveals, beat changes), not every cut, unless the user asks for all. Do not add text unless asked, and write it in the language of the prompt. Keep the original sound unless told to mute it. Stills marked with a shot number that is missing from the sheets were not shown; treat those shots conservatively."""
 
@@ -172,17 +178,32 @@ def normalize(raw: dict, an: dict) -> dict:
         if not 1 <= k <= n:
             continue
         a, b = an["shots"][k - 1]
-        e = {"shot": k, "start": a, "end": b, "flash": bool(s.get("flash")),
+        tr = s.get("transition") if s.get("transition") in TRANSITIONS and k > 1 else "cut"
+        if tr == "flash":
+            s["flash"] = True
+        e = {"shot": k, "start": a, "end": b, "flash": bool(s.get("flash")) or tr == "flash",
+             "transition": tr if tr not in ("cut", "flash") else "cut",
+             "strength": s.get("strength") if s.get("strength") in planner.STRENGTHS else None,
              "effect": s.get("effect") if s.get("effect") in EFFECTS else "none",
              "motion": s.get("motion") if s.get("motion") in MOTIONS else "none",
              "color": planner.norm_color(s.get("color")),
              "text": str(s.get("text") or "").strip()[:60],
              "text_position": s.get("text_position") if s.get("text_position") in ("top", "center", "bottom") else "bottom"}
-        if e["flash"] or e["effect"] != "none" or e["motion"] != "none" or e["text"] or e["color"]:
+        if k in shots:   # same shot listed twice: keep what each entry set
+            old = shots[k]
+            for f, d in (("flash", False), ("transition", "cut"), ("strength", None), ("effect", "none"),
+                         ("motion", "none"), ("color", planner.norm_color(None)), ("text", "")):
+                if e[f] == d or not e[f]:
+                    e[f] = old[f]
+            if not str(s.get("text") or "").strip():
+                e["text_position"] = old["text_position"]
+        if (e["flash"] or e["transition"] != "cut" or e["effect"] != "none" or e["motion"] != "none"
+                or e["text"] or e["color"]):
             shots[k] = e
     return {"look": raw.get("look") if raw.get("look") in planner.LOOKS else "natural",
             "vignette": bool(raw.get("vignette")), "grain": bool(raw.get("grain")),
             "original_sound": "mute" if raw.get("original_sound") == "mute" else "keep",
+            "intensity": raw.get("intensity") if raw.get("intensity") in planner.STRENGTHS else "medium",
             "shots": [shots[k] for k in sorted(shots)], "notes": str(raw.get("notes") or ""),
             "planner": raw.get("planner", ""),
             "caption": str(raw.get("caption") or "").strip()[:2200],
@@ -249,33 +270,75 @@ def render(an: dict, plan: dict, settings: dict, music: str | None, progress,
     graph = [head, _geometry(gw, gh, "blur" if blur else "crop", center)]
 
     chain: list[str] = []
-    if moves:
-        z, shake = ["1"], []
+    K = lambda s: planner.STRENGTH_K.get(s.get("strength") or plan.get("intensity") or "medium", 1.0)  # noqa: E731
+    td = 0.2
+    trs = [s for s in shots if s.get("transition", "cut") != "cut" and s["start"] > td]
+    if moves or any(s["transition"] in ("whip_left", "whip_right", "zoom_blur") for s in trs):
+        z, xs, ys = ["1"], [], []
         for s in moves:
             a, b = s["start"], s["end"]
             g = _gate(a, b, "in_time")
-            if s["effect"] == "shake":
-                z.append(f"0.07*{g}")
-                shake.append(g)
+            if s["effect"] == "shake":   # soft, low-frequency shake; amplitude follows the strength
+                amp = 0.012 * K(s) + 0.004
+                z.append(f"{2 * amp:.4f}*{g}")
+                xs.append(f"(0.7*sin(on*0.83)+0.3*sin(on*2.1))*{g}")
+                ys.append(f"(0.7*cos(on*0.97)+0.3*sin(on*1.7))*{g}")
             if s["motion"] == "punch_in":
                 z.append(f"0.14*min(1,(in_time-{a:.3f})/0.12)*{g}")
             elif s["motion"] == "zoom_in":
                 z.append(f"0.10*(in_time-{a:.3f})/{max(0.1, b - a):.3f}*{g}")
             elif s["motion"] == "zoom_out":
                 z.append(f"0.10*(1-(in_time-{a:.3f})/{max(0.1, b - a):.3f})*{g}")
-        sk = "+".join(shake) if shake else "0"
-        chain.append(f"zoompan=z='{'+'.join(z)}':x='(iw-iw/zoom)*(0.5+0.5*sin(on*1.9)*({sk}))'"
-                     f":y='(ih-ih/zoom)*(0.5+0.5*cos(on*2.7)*({sk}))':d=1:s={w}x{h}:fps={fps}")
+        for s in trs:   # animate both sides of the cut into this shot
+            c, k = s["start"], K(s)
+            p_out = f"pow(max(0,min(1,(in_time-{c - td:.3f})/{td})),2)*{_gate(c - td, c, 'in_time')}"
+            p_in = f"pow(max(0,min(1,1-(in_time-{c:.3f})/{td})),2)*{_gate(c, c + td, 'in_time')}"
+            if s["transition"] == "zoom_blur":
+                z.append(f"{0.55 * k:.3f}*({p_out}+{p_in})")
+            elif s["transition"] in ("whip_left", "whip_right"):
+                dr = 1 if s["transition"] == "whip_left" else -1
+                z.append(f"{0.35 * k:.3f}*({_gate(c - td, c + td, 'in_time')})")
+                xs.append(f"({dr}*{p_out}-({dr})*{p_in})")
+        xo = "+".join(xs) if xs else "0"
+        yo = "+".join(ys) if ys else "0"
+        chain.append(f"zoompan=z='{'+'.join(z)}':x='max(0,min(iw-iw/zoom,(iw-iw/zoom)*(0.5+0.5*({xo}))))'"
+                     f":y='max(0,min(ih-ih/zoom,(ih-ih/zoom)*(0.5+0.5*({yo}))))':d=1:s={w}x{h}:fps={fps}")
+    for s in trs:
+        c, k = s["start"], K(s)
+        win = f"between(t,{c - td:.3f},{c + td:.3f})"
+        if s["transition"] in ("whip_left", "whip_right"):
+            chain.append(f"avgblur=sizeX={max(3, int(36 * k * w / 1080))}:sizeY=1:enable='{win}'")
+        elif s["transition"] == "zoom_blur":
+            chain.append(f"gblur=sigma={6 * k * w / 1080:.2f}:enable='{win}'")
+        elif s["transition"] == "blur":
+            chain.append(f"gblur=sigma={7 * k * w / 1080:.2f}:enable='{win}'")
+            chain.append(f"gblur=sigma={10 * k * w / 1080:.2f}:enable='between(t,{c - td / 2:.3f},{c + td / 2:.3f})'")
     chain += LOOKS.get(plan["look"], LOOKS["natural"])
     for s in shots:
         chain += planner.color_filters(s.get("color"), (s["start"], s["end"]))
     flashes = [s["start"] for s in shots if s["flash"]][:60]
-    if flashes:
-        expr = "+".join(f"0.65*max(0,1-(t-{t:.3f})/0.22)*{_gate(t, t + 0.22, 't')}" for t in flashes)
-        chain.append(f"eq=brightness='{expr}':eval=frame")
+    bright = [f"0.65*max(0,1-(t-{t:.3f})/0.22)*{_gate(t, t + 0.22, 't')}" for t in flashes]
+    for s in trs:
+        c, k = s["start"], K(s)
+        bump = f"max(0,1-abs(t-{c:.3f})/{td * 1.5:.3f})"
+        if s["transition"] == "dip_black":
+            bright.append(f"-0.9*{bump}")
+        elif s["transition"] == "light_leak":
+            bright.append(f"{0.16 * k:.3f}*{bump}")
+            chain.append(f"colorbalance=rs={0.2 * k:.2f}:rm={0.25 * k:.2f}:rh={0.15 * k:.2f}:bs=-{0.12 * k:.2f}:"
+                         f"bm=-{0.15 * k:.2f}:enable='between(t,{c - td * 1.5:.3f},{c + td * 1.5:.3f})'")
+    if bright:
+        chain.append(f"eq=brightness='{'+'.join(bright)}':eval=frame")
     for s in shots:
+        k = K(s)
         if s["effect"] == "rgb_split":
-            chain.append(f"rgbashift=rh=-12:bh=12:enable='between(t,{s['start']:.3f},{min(s['end'], s['start'] + 0.35):.3f})'")
+            px = max(3, int(12 * k))
+            chain.append(f"rgbashift=rh=-{px}:bh={px}:enable='between(t,{s['start']:.3f},{min(s['end'], s['start'] + 0.35):.3f})'")
+        elif s["effect"] == "glitch":
+            px = max(4, int(16 * k))
+            g = f"lt(mod(n,9),2)*between(t,{s['start']:.3f},{min(s['end'], s['start'] + 0.75):.3f})"
+            chain.append(f"rgbashift=rh=-{px}:gv={px // 2}:bh={px}:enable='{g}'")
+            chain.append(f"noise=alls={int(25 * k)}:allf=t:enable='{g}'")
     if plan["vignette"]:
         chain.append("vignette=PI/5")
     if plan["grain"]:

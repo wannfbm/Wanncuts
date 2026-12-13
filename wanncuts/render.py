@@ -26,8 +26,26 @@ try:
 except Exception:  # pragma: no cover
     pass
 
-ENC = config.video_enc(1080, 1920) + [
-       "-r", str(config.FPS), "-g", str(config.FPS), "-video_track_timescale", "30000", "-an"]
+class _Enc(list):
+    """Encoder arguments for shot clips, decided when used (so the Settings choice applies right away)."""
+    def _now(self):
+        return config.video_enc(1080, 1920) + [
+            "-r", str(config.FPS), "-g", str(config.FPS), "-video_track_timescale", "30000", "-an"]
+
+    def __iter__(self):
+        return iter(self._now())
+
+    def __len__(self):
+        return len(self._now())
+
+    def __radd__(self, other):
+        return list(other) + self._now()
+
+    def __add__(self, other):
+        return self._now() + list(other)
+
+
+ENC = _Enc()
 
 LOOKS = {
     "natural": ["eq=contrast=1.04:saturation=1.06"],

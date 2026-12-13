@@ -370,6 +370,10 @@
     <div class="grow field"><label>Max photos to keep</label><input type="number" id="maxPhotos" min="5" max="150"></div>
     <div class="grow field"><label>Max video moments to keep</label><input type="number" id="maxSegs" min="5" max="150"></div>
   </div>
+  <div class="field"><label for="encoderSel">Rendering</label>
+    <select id="encoderSel"><option value="auto">Graphics card when available (much faster)</option><option value="cpu">Processor only</option></select>
+    <div class="row" style="margin-top:6px;gap:8px;align-items:center"><span class="hint" id="gpuLine" style="margin:0;flex:1">Checking the graphics card…</span>
+      <button type="button" id="btnGetFfmpeg" hidden>Get the graphics card version (~150 MB)</button></div></div>
   <div class="hint" id="spentLine" style="margin:0 0 10px"></div>
   <div class="row" style="margin:0 0 12px;align-items:center;gap:8px">
     <span class="hint" id="updLine" style="margin:0;flex:1">Updates: not checked yet.</span>
@@ -403,6 +407,7 @@ async function loadState() {
   $("btnRevise").title = cfg.has_key ? "" : "Needs a Claude API key";
   $("model").innerHTML = cfg.models.map(m => `<option ${m === cfg.model ? "selected" : ""}>${m}</option>`).join("");
   $("maxPhotos").value = cfg.max_photos; $("maxSegs").value = cfg.max_segments;
+  $("encoderSel").value = cfg.encoder || "auto";
   $("spentLine").textContent = "Spent on Claude with this app so far (estimate): $" + (cfg.spent_usd || 0).toFixed(2);
   $("apiKey").value = ""; $("apiKey").placeholder = cfg.has_key ? "Key saved (" + cfg.key_hint + "). Paste a new one to replace it" : "sk-ant-…";
   if (cfg.last_folder && !$("folder").value) { $("folder").value = cfg.last_folder; loadProject(true); }
@@ -826,8 +831,10 @@ function showVersion(v, quiet) {
     $("resTitle").textContent = `${v.vtitle} · finishing touches on ${v.source.split(/[\\/]/).pop()}`;
     $("notes").textContent = v.notes;
     $("meta").textContent = `${v.duration.toFixed(1)} s · ${v.shots} shots found · ${v.size ? v.size[0] + "×" + v.size[1] : ""} · look: ${v.look}` + (v.extras.length ? " · " + v.extras.join(" · ") : "") + ` · planned by ${v.planner} · ${file}` + costTxt + exTxt;
-    const rows = v.touches.map(s => [s.shot, s.t.toFixed(2) + "s", s.flash ? "yes" : "", s.color, s.effect !== "none" ? nice(s.effect) : "", s.motion !== "none" ? nice(s.motion) : "", s.text]);
-    fillTable(["Shot", "At", "Flash", "Color", "Effect", "Move", "Text"], rows.length ? rows : [["", "", "", "No per-shot touches: only the overall look.", "", "", ""]]);
+    const rows = v.touches.map(s => [s.shot, s.t.toFixed(2) + "s",
+      [s.flash ? "flash" : "", s.transition && s.transition !== "cut" ? nice(s.transition) : ""].filter(Boolean).join(" + "),
+      s.color, s.effect !== "none" ? nice(s.effect) : "", s.motion !== "none" ? nice(s.motion) : "", s.strength ? nice(s.strength) : "", s.text]);
+    fillTable(["Shot", "At", "Transition in", "Color", "Effect", "Move", "Strength", "Text"], rows.length ? rows : [["", "", "", "No per-shot touches: only the overall look.", "", "", "", ""]]);
     $("resHint").textContent = "Ask for anything the finisher can do: the overall look, the color of one shot (\"shot 3 less orange\"), flashes, zooms, text, music, grain, vignette.";
   } else {
     $("resTitle").textContent = `${v.vtitle} · subtitles on ${v.source.split(/[\\/]/).pop()}`;
@@ -894,13 +901,30 @@ const EXAMPLES = [
 EXAMPLES.forEach(t => { const c = document.createElement("button"); c.className = "chip"; c.textContent = t.length > 58 ? t.slice(0, 56) + "…" : t; c.title = t; c.onclick = () => { $("prompt").value = t; }; $("chips").appendChild(c); });
 
 const dlg = $("dlg");
-$("btnSettings").onclick = async () => { try { await loadState(); } catch (e) {} dlg.showModal(); };
+$("btnSettings").onclick = async () => { try { await loadState(); } catch (e) {} dlg.showModal(); gpuCheck(); };
 $("lnkSettings").onclick = e => { e.preventDefault(); dlg.showModal(); };
 $("btnDlgCancel").onclick = () => dlg.close();
 $("btnQuit").onclick = async () => {
   if (!confirm("Quit WannCuts? Your projects are saved. Start it again with WannCuts.vbs (or run.bat).")) return;
   try { await api("/api/quit", {}); document.body.innerHTML = "<p style='padding:40px;font:16px Inter,sans-serif;color:#e9ecf0'>WannCuts is closed. You can close this tab.</p>"; }
   catch (e) { alert(e.message); }
+};
+async function gpuCheck() {
+  try {
+    const g = await api("/api/gpu");
+    $("gpuLine").textContent = g.available ? "Graphics card encoder ready: " + g.name + "." :
+      g.failed ? "The graphics card failed during a render, so this session uses the processor." :
+      "No working graphics card encoder in the current ffmpeg. Renders use the processor.";
+    $("btnGetFfmpeg").hidden = g.available || g.custom_ffmpeg;
+  } catch (e) { $("gpuLine").textContent = ""; }
+}
+$("btnGetFfmpeg").onclick = () => {
+  $("dlg").close();
+  showErr("err1", "");
+  api("/api/gpu/get-ffmpeg", {}).then(() => watchJob(r => {
+    const g = r && r.gpu; showErr("err1", "");
+    alert(g && g.available ? "Done: renders now use your " + g.name + "." : "ffmpeg was installed, but no working graphics card encoder was found. Renders keep using the processor.");
+  }, "err1")).catch(e => showErr("err1", e.message));
 };
 $("btnUpdCheck").onclick = async () => {
   $("updLine").textContent = "Checking…";
@@ -914,7 +938,7 @@ $("btnUpdate").onclick = async () => {
 };
 $("btnKeyClear").onclick = async () => { await api("/api/config", { api_key: "" }); await loadState(); };
 $("btnDlgSave").onclick = async () => {
-  const body = { model: $("model").value, max_photos: $("maxPhotos").value, max_segments: $("maxSegs").value };
+  const body = { model: $("model").value, max_photos: $("maxPhotos").value, max_segments: $("maxSegs").value, encoder: $("encoderSel").value };
   if ($("apiKey").value.trim()) body.api_key = $("apiKey").value.trim();
   await api("/api/config", body); await loadState(); dlg.close();
 };

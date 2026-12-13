@@ -68,7 +68,8 @@ def _public_config() -> dict:
     return {"has_key": bool(key), "key_hint": ("…" + key[-4:]) if len(key) > 8 else "",
             "model": cfg.get("model"), "models": config.MODELS, "max_photos": cfg.get("max_photos"),
             "max_segments": cfg.get("max_segments"), "aspects": list(config.ASPECTS.keys()),
-            "last_folder": cfg.get("last_folder", ""), "spent_usd": float(cfg.get("spent_usd") or 0)}
+            "last_folder": cfg.get("last_folder", ""), "spent_usd": float(cfg.get("spent_usd") or 0),
+            "encoder": cfg.get("encoder", "auto")}
 
 
 @app.get("/api/state")
@@ -84,6 +85,8 @@ def set_config():
         upd["api_key"] = str(data["api_key"]).strip()
     if data.get("model") in config.MODELS:
         upd["model"] = data["model"]
+    if data.get("encoder") in ("auto", "cpu"):
+        upd["encoder"] = data["encoder"]
     for k in ("max_photos", "max_segments"):
         if k in data:
             try:
@@ -314,6 +317,7 @@ def _view() -> dict:
                                          ("original sound muted", plan["original_sound"] == "mute"),
                                          ("music", bool(st.get("music")))) if on],
                  touches=[{"shot": s["shot"], "t": round(s["start"], 2), "flash": s["flash"], "effect": s["effect"],
+                           "transition": s.get("transition", "cut"), "strength": s.get("strength") or "",
                            "motion": s["motion"], "text": s["text"], "color": planner.color_text(s.get("color"))}
                           for s in plan["shots"]])
     else:
@@ -638,6 +642,59 @@ def api_update():
         return jsonify({"error": "Run update.bat in the WannCuts folder."}), 400
     subprocess.Popen(["cmd", "/c", str(bat)], cwd=str(config.APP_DIR), creationflags=0x00000010)  # new console
     threading.Timer(1.0, lambda: os._exit(0)).start()   # free the folder so it can be updated
+    return jsonify({"ok": True})
+
+
+FFMPEG_ZIP = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
+
+
+@app.get("/api/gpu")
+def api_gpu():
+    return jsonify(config.gpu_status())
+
+
+@app.post("/api/gpu/get-ffmpeg")
+def api_gpu_get_ffmpeg():
+    """Download a full ffmpeg build (graphics card encoders, subtitles library) into WannCuts/ffmpeg."""
+    if sys.platform != "win32":
+        return jsonify({"error": "This download is for Windows."}), 400
+
+    def work():
+        import zipfile
+        import requests as rq
+        dest = config.APP_DIR / "ffmpeg"
+        tmp = config.WORK_DIR / "ffmpeg_download.zip"
+        config.WORK_DIR.mkdir(exist_ok=True)
+        _progress("Downloading ffmpeg (about 150 MB)", 0.01)
+        with rq.get(FFMPEG_ZIP, stream=True, timeout=60) as r:
+            r.raise_for_status()
+            total = int(r.headers.get("content-length") or 0)
+            got = 0
+            with open(tmp, "wb") as f:
+                for chunk in r.iter_content(1 << 20):
+                    f.write(chunk)
+                    got += len(chunk)
+                    if total:
+                        _progress(f"Downloading ffmpeg ({got >> 20} / {total >> 20} MB)", 0.9 * got / total)
+        _progress("Unpacking", 0.92)
+        shutil.rmtree(dest, ignore_errors=True)
+        with zipfile.ZipFile(tmp) as z:
+            for m in z.namelist():   # keep only bin/ffmpeg.exe and bin/ffprobe.exe, without the top folder
+                parts = m.split("/")
+                if len(parts) >= 3 and parts[-2] == "bin" and parts[-1] in ("ffmpeg.exe", "ffprobe.exe"):
+                    (dest / "bin").mkdir(parents=True, exist_ok=True)
+                    with z.open(m) as src, open(dest / "bin" / parts[-1], "wb") as out:
+                        shutil.copyfileobj(src, out)
+        tmp.unlink(missing_ok=True)
+        if not (dest / "bin" / "ffmpeg.exe").exists():
+            raise RuntimeError("The download did not contain ffmpeg.exe.")
+        config._ffmpeg_cache = None
+        config._gpu.update(probed=False, codec=None, failed=False)
+        _progress("Testing the graphics card", 0.97)
+        return {"gpu": config.gpu_status()}
+
+    if not start_job("ffmpeg", work):
+        return _busy()
     return jsonify({"ok": True})
 
 
