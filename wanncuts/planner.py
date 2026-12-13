@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 from . import config
 
 API_URL = "https://api.anthropic.com/v1/messages"
-MOTIONS = ["none", "zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down", "punch_in"]
+MOTIONS = ["none", "zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down", "punch_in", "push"]
 TRANSITIONS = ["cut", "flash", "dip_black", "whip_left", "whip_right", "zoom_blur", "blur", "light_leak"]
 EFFECTS = ["none", "rgb_split", "shake", "glitch", "freeze"]
 STRENGTHS = ["subtle", "medium", "strong"]
@@ -151,6 +151,8 @@ How the tool renders your plan:
 
 SPEECH (when the manifest lists SPEECH candidates, S01, S02...): these are phrases actually said in the videos, transcribed, with their own sound. They are not on the contact sheets; read what they say.
 - A SPEECH shot always plays at real speed for its full length with its sound (its duration and speed are fixed); you choose which phrases to use and in which order. Leave out filler, repetition, false starts and weak phrases.
+- Takes: people often say the same line several times in a row. Use only ONE take of each line: the last complete, clean one (the speaker usually repeats a line because the earlier take had a mistake), unless the prompt says otherwise. Never use two takes of the same line.
+- Jump cuts between two phrases of the same speaker are fine and normal for talking videos; the editor hides them with a slight alternating zoom ("push" = a fixed tighter framing). You can set motion "push" yourself on speaker shots, or leave it to the editor.
 - Build the story from what is said: open on the strongest, most intriguing line as the hook (even if it was said later), then the message, and end on a clear line or call to action.
 - Use cutaways to show what is being talked about: when someone says "on enlève les contaminants", cut away to the shot that shows it while the voice continues. Keep the speaker visible at the start of a phrase and for emotional or important lines. Cutaways are usually 0.8-2.5 s.
 - Between speech shots you can still place regular shots (no voice) as breathers or transitions, but keep the talking flowing.
@@ -275,6 +277,18 @@ def _brief(prompt: str, settings: dict, reference: dict | None, beats: dict | No
                      "current plan): " + "; ".join(f"{a} -> {b}" for a, b in used)
                      + ". Keep the current pair unless the feedback asks for a different one. When the user asks "
                        "for another or a different pair, pick one that is NOT in this list.")
+    if any(i.get("speech") for i in items):
+        order = settings.get("story_order") or "auto"
+        if order == "recorded":
+            parts.append("ORDER OF WHAT'S SAID: keep the SPEECH phrases in the order they were recorded (S01, S02... "
+                         "go in recording order). Do not move a later line to the start as a hook. Still drop "
+                         "repeated takes, false starts and filler.")
+        elif order == "script" and (settings.get("script") or "").strip():
+            parts.append("ORDER OF WHAT'S SAID: follow the user's SCRIPT below, line by line, in its order. For each "
+                         "line, find the SPEECH phrase(s) that say it (the wording can differ a little) and use the best "
+                         "take (usually the last complete one). Skip script lines nobody said and mention them in notes. "
+                         "Do not add phrases that are not in the script unless they clearly belong.\nSCRIPT:\n"
+                         + settings["script"].strip())
     if settings.get("style"):
         from . import styles
         st = styles.get(settings["style"])
@@ -641,6 +655,16 @@ def normalize_plan(plan: dict, project: dict, settings: dict, beats: dict | None
         s["duration"] = s["frames"] / fps
         s["timeline_in"] = round(t_frames / fps, 4)
         t_frames += s["frames"]
+    # hide jump cuts: two speaker pieces in a row from the same clip alternate normal / tighter framing
+    if settings.get("jump_zoom", True):
+        for i in range(1, len(out_shots)):
+            a, b = out_shots[i - 1], out_shots[i]
+            if not ("said" in a and "said" in b and a["path"] == b["path"]):
+                continue
+            if a["id"] == b["id"] and abs(a["src_in"] + a["duration"] - b["src_in"]) < 0.05:
+                continue   # same phrase continuing, not a cut
+            if b["motion"] == "none" and a["motion"] in ("none", "push"):
+                b["motion"] = "none" if a["motion"] == "push" else "push"
     for i, s in enumerate(out_shots):
         s["next_transition"] = out_shots[i + 1]["transition"] if i + 1 < len(out_shots) else "end"
 

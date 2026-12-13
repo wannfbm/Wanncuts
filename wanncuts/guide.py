@@ -52,6 +52,44 @@ Pick the shots that best serve the brief:
 Call submit_cull_selection once."""
 
 
+LABEL_SYSTEM = """You are an assistant editor preparing a shoot the user has ALREADY culled by hand: every shot stays. You see contact sheets of the shots, each labelled with an ID (yellow labels are ~3 s video moments), plus a manifest in shooting order.
+
+- Tag EVERY shot with what it shows, in 2-6 words, in the language of the user's note (French if there is no note). Put every shot in picks, in shooting order.
+- Find before/after pairs: the same subject (the same wheel, the same seat, the same person's physique) from a similar angle, once in its before state and once after. The manifest's "min" column is minutes since the shoot started, which helps tell before from after. Tags of a pair should say which state they show.
+Call submit_cull_selection once."""
+
+
+def label_all(project: dict, note: str, progress) -> dict:
+    """For a shoot the user culled by hand: tag every shot and find before/after pairs, keep everything."""
+    cfg = config.load_config()
+    items = project["items"]
+    look = sorted([i for i in items if not i.get("speech")], key=lambda x: x["time"])[:MAX_LOOK]
+    if not cfg.get("api_key") or not look:
+        return project
+    progress(f"Showing {len(look)} shots to Claude", 0.1)
+    thumbs = config.project_dir(project["folder"]) / "thumbs"
+    content: list[dict] = []
+    for n, sheet in enumerate(planner.build_contact_sheets(look, thumbs, cols=6, rows=5, tile=200)):
+        content.append({"type": "text", "text": f"Contact sheet {n + 1}:"})
+        content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                                    "data": base64.b64encode(sheet).decode("ascii")}})
+    content.append({"type": "text", "text": (
+        (f"NOTE FROM THE USER about this footage:\n{note.strip()}\n\n" if note.strip() else "")
+        + f"MANIFEST, in shooting order:\n{planner.manifest(look)}")})
+    progress("Claude is labelling your shots and finding before/after pairs", 0.3)
+    res = planner.call_claude(cfg["api_key"], cfg.get("model") or config.MODELS[0], content, tool=TOOL,
+                              system=LABEL_SYSTEM)
+    by_id = {i["id"]: i for i in items}
+    for p in res.get("picks", []):
+        if p.get("id") in by_id and str(p.get("tag") or "").strip():
+            by_id[p["id"]]["tag"] = str(p["tag"]).strip()[:60]
+    project["pairs"] = [p for p in res.get("pairs", []) if p.get("before") in by_id and p.get("after") in by_id]
+    if note.strip():
+        project["cull_prompt"] = note.strip()
+    progress("Labelling done", 1.0)
+    return project
+
+
 def guided_select(project: dict, brief: str, max_photos: int, max_segments: int, progress) -> dict:
     cfg = config.load_config()
     if not cfg.get("api_key"):

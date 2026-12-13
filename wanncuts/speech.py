@@ -16,7 +16,7 @@ from . import config
 FILLER = {"euh", "euhm", "heu", "hum", "hmm", "mm", "um", "uh", "uhm", "erm", "ben", "bah", "genre", "tsé",
           "fait", "là", "so", "like", "okay", "ok", "bon", "donc", "pis", "puis", "alors", "anyway"}
 STRONG_FILLER = {"euh", "euhm", "heu", "hum", "hmm", "mm", "um", "uh", "uhm", "erm"}
-MAX_PHRASES = 90
+MAX_PHRASES = 160
 
 
 def _clean(t: str) -> str:

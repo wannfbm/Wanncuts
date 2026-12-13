@@ -158,6 +158,9 @@ def _motion(motion: str, n: int, w: int, h: int) -> str | None:
         z = f"1+{amt}-{amt}*on/{nn}"
     elif motion == "punch_in":
         z = "1+0.16*min(1,on/4)"
+    elif motion == "push":   # fixed tighter framing (hides jump cuts in talking videos)
+        z = "1.15"
+        py = "0.4"
     elif motion in ("pan_left", "pan_right", "pan_up", "pan_down"):
         z = "1.14"
         ramp = f"on/{nn}"

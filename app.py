@@ -143,19 +143,29 @@ def api_cull():
     folder = str(data.get("folder", "")).strip().strip('"')
     brief = str(data.get("cull_prompt", "")).strip()
     listen = bool(data.get("speech"))
+    keep_all = bool(data.get("keep_all"))
     slang = str(data.get("speech_lang") or "fr")
     if not folder or not Path(folder).is_dir():
         return jsonify({"error": "That folder does not exist."}), 400
     cfg = config.load_config()
-    if brief and not cfg.get("api_key"):
+    if brief and not keep_all and not cfg.get("api_key"):
         return jsonify({"error": "Guided culling needs a Claude API key. Add one in Settings, or clear the "
                                  "\"What should the cull look for\" box."}), 400
 
     def work():
         mp, ms = int(cfg["max_photos"]), int(cfg["max_segments"])
         scale = (0.5 if listen else 0.75) if brief else (0.6 if listen else 1.0)
-        project = cull.cull_folder(folder, mp, ms, lambda m, f: _progress(m, f * scale))
-        if brief:
+        if keep_all:   # already culled by hand: keep every file, just sort, tag and pair
+            label = bool(cfg.get("api_key"))
+            scale = (0.4 if listen else 0.6) if label else (0.6 if listen else 1.0)
+            project = cull.cull_folder(folder, mp, ms, lambda m, f: _progress(m, f * scale), keep_all=True)
+            if label:
+                end = 0.6 if listen else 1.0
+                project = guide.label_all(project, brief, lambda m, f: _progress(m, scale + (end - scale) * f))
+                cull.save_project(project)
+        else:
+            project = cull.cull_folder(folder, mp, ms, lambda m, f: _progress(m, f * scale))
+        if brief and not keep_all:
             project = guide.guided_select(project, brief, mp, ms,
                                           lambda m, f: _progress(m, scale + (0.6 - scale if listen else 1 - scale) * f))
             cull.save_project(project)
@@ -501,7 +511,10 @@ def _settings(data: dict) -> dict:
             "brand": str(data.get("brand") or "") if brand.get(data.get("brand")) else "",
             "extra_formats": [a for a in (data.get("extra_formats") or []) if a in config.ASPECTS and a != aspect][:3],
             "style": str(data.get("style") or "") if styles.get(data.get("style")) else "",
-            "framing": "blur" if data.get("framing") == "blur" else "crop"}
+            "framing": "blur" if data.get("framing") == "blur" else "crop",
+            "story_order": data.get("story_order") if data.get("story_order") in ("auto", "recorded", "script") else "auto",
+            "script": str(data.get("script") or "")[:6000],
+            "jump_zoom": data.get("jump_zoom") != "off"}
 
 
 def _finish_settings(data: dict) -> dict:

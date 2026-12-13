@@ -163,6 +163,7 @@
         <label class="chk" style="margin:0"><input type="checkbox" id="listenSpeech"> Listen to what's said in the videos (for talking videos: the edit is built around the best lines, with B-roll over the voice)</label>
         <select id="speechLang" aria-label="Spoken language" style="width:auto"><option value="fr">Français</option><option value="en">English</option><option value="auto">Auto</option></select>
       </div>
+      <label class="chk" style="margin:10px 0 0"><input type="checkbox" id="keepAll"> I already culled this folder myself: keep every photo and video, just sort them, label what each shot shows and find the before/after pairs (labels and pairs need an API key)</label>
       <div class="hint" style="margin-top:6px">Leave empty to keep the sharpest, best exposed shots. With a description, Claude looks at every shot and keeps what your edit needs, tags each one, and pairs matching before/after shots.</div>
     </div>
     <div id="cullArea" hidden>
@@ -189,12 +190,16 @@
       <div class="field"><label>Format</label>
         <select id="aspect"><option value="9:16">9:16 vertical (TikTok, Reels)</option><option value="4:5">4:5 (Instagram feed)</option><option value="1:1">1:1 square</option><option value="16:9">16:9 horizontal</option></select></div>
       <div class="field"><label>Length</label>
-        <select id="length"><option value="auto">Auto</option><option value="10">about 10 s</option><option value="15">about 15 s</option><option value="20">about 20 s</option><option value="30">about 30 s</option><option value="45">about 45 s</option><option value="60">about 60 s</option></select></div>
+        <select id="length"><option value="auto">Auto</option><option value="10">about 10 s</option><option value="15">about 15 s</option><option value="20">about 20 s</option><option value="30">about 30 s</option><option value="45">about 45 s</option><option value="60">about 60 s</option><option value="90">about 90 s</option><option value="120">about 2 min</option></select></div>
       <div class="field"><label>Shots that don't fit the format</label>
         <select id="framing"><option value="crop">Crop to fill the frame</option><option value="blur">Show whole shot on a blurred background</option></select></div>
       <div class="field"><label>Sound of the video clips</label>
         <select id="clipSound"><option value="off">Off (music only)</option><option value="keep">Keep original sound</option></select></div>
     </div>
+    <div class="field" id="storyBox"><label for="storyOrder">Talking videos ("Listen to what's said" on): order of what's said</label>
+      <select id="storyOrder" style="width:auto"><option value="auto">Claude decides (strongest line first as a hook)</option><option value="recorded">Keep the order it was recorded in</option><option value="script">Follow my script</option></select>
+      <textarea id="script" hidden style="min-height:90px;margin-top:8px" placeholder="Paste the script or the main points, one per line, in the order you want. Claude finds each line in what was said and keeps the best take."></textarea>
+      <label class="chk" style="margin:8px 0 0"><input type="checkbox" id="jumpZoom" checked> Hide jump cuts with a slight alternating zoom on the speaker</label></div>
     <label class="chk"><input type="checkbox" id="audioFix" checked> Clean up the audio: remove background noise from the clips, lower the music when someone talks, even volume for social media</label>
     <div class="row brandrow">
       <div class="field" style="margin:0"><label for="edBrand">Brand (logo, outro card)</label>
@@ -439,6 +444,7 @@ function renderProject() {
   const np = (project.pairs || []).length;
   $("stats").innerHTML = `Found <b>${s.photos_found}</b> photos and <b>${s.videos_found}</b> videos. Kept <b>${project.items.filter(i => i.keep && i.kind === "photo").length}</b> photos and <b>${project.items.filter(i => i.keep && i.kind === "video" && !i.speech).length}</b> video moments.` + (project.items.some(i => i.speech) ? ` Heard <b>${project.items.filter(i => i.speech).length}</b> spoken phrases (blue SPEECH tiles: click one to leave it out).` : "") + (project.cull_prompt ? ` Picked for your description` + (np ? `, with <b>${np}</b> before/after pair${np > 1 ? "s" : ""}.` : ".") : "");
   if (project.cull_missing) $("stats").insertAdjacentHTML("beforeend", `<br><span style="color:var(--bad)"></span>`), $("stats").lastChild.textContent = "Not found: " + project.cull_missing;
+  if (project.keep_all !== undefined) { $("keepAll").checked = !!project.keep_all; keepAllUi(); }
   if (project.cull_prompt && !$("cullPrompt").value.trim()) $("cullPrompt").value = project.cull_prompt;
   const g = $("grid"); g.innerHTML = "";
   for (const it of project.items) {
@@ -475,10 +481,19 @@ $("btnBrowse").onclick = async () => { if (await browse("folder", "folder")) loa
 $("btnRef").onclick = () => browse("video", "reference");
 $("btnMusic").onclick = () => browse("audio", "music");
 
+function keepAllUi() {
+  const on = $("keepAll").checked;
+  $("btnCull").textContent = on ? "Sort my shots" : "Find the best shots";
+  document.querySelector('label[for="cullPrompt"]').textContent = on
+    ? "Anything Claude should know about this footage? (optional, e.g. what the before/afters are)"
+    : "What should the cull look for? (optional, needs an API key)";
+}
+$("keepAll").onchange = keepAllUi;
+$("storyOrder").onchange = () => { $("script").hidden = $("storyOrder").value !== "script"; };
 $("btnCull").onclick = async () => {
   showErr("err1", "");
   try { await api("/api/cull", { folder: $("folder").value.trim(), cull_prompt: $("cullPrompt").value.trim(),
-      speech: $("listenSpeech").checked, speech_lang: $("speechLang").value }); watchJob(() => loadProject(), "err1"); }
+      speech: $("listenSpeech").checked, speech_lang: $("speechLang").value, keep_all: $("keepAll").checked }); watchJob(() => loadProject(), "err1"); }
   catch (e) { showErr("err1", e.message); }
 };
 
@@ -857,6 +872,7 @@ $("btnMake").onclick = () => {
     aspect: $("aspect").value, length: $("length").value, framing: $("framing").value,
     reference: $("reference").value.trim(), music: $("music").value.trim(), music_start: $("musicStart").value,
     clip_sound: $("clipSound").value, audio_fix: $("audioFix").checked ? "on" : "off",
+    story_order: $("storyOrder").value, script: $("script").value, jump_zoom: $("jumpZoom").checked ? "on" : "off",
     brand: $("edBrand").value, extra_formats: xf("edXf"), style: $("styleSel").value, variations: $("variations").value }, "err2");
 };
 $("btnRevise").onclick = () => {
@@ -947,7 +963,7 @@ api("/api/session").then(v => showVersion(v, true)).catch(() => {});
 
 // ---- don't lose work on close ----
 let cuesDirty = false;
-const KEEP_FIELDS = ["projName", "cullPrompt", "prompt", "feedback", "finVideo", "finPrompt", "reference", "music", "subVideo"];
+const KEEP_FIELDS = ["projName", "cullPrompt", "script", "prompt", "feedback", "finVideo", "finPrompt", "reference", "music", "subVideo"];
 try {
   const saved = JSON.parse(localStorage.getItem("wcFields") || "{}");
   for (const id of KEEP_FIELDS) if (saved[id] && !$(id).value) $(id).value = saved[id];

@@ -166,7 +166,7 @@ def _hamming(a: int, b: int) -> int:
     return bin(a ^ b).count("1")
 
 
-def cull_photos(photos: list[Path], pdir: Path, max_keep: int, progress) -> list[dict]:
+def cull_photos(photos: list[Path], pdir: Path, max_keep: int, progress, keep_all: bool = False) -> list[dict]:
     cache_path = pdir / "photos.json"
     cache = {}
     if cache_path.exists():
@@ -267,6 +267,9 @@ def cull_photos(photos: list[Path], pdir: Path, max_keep: int, progress) -> list
     for it in winners:
         if not it["keep"]:
             it["reason"] = "lower score"
+    if keep_all:   # the user already chose these: sort and score them, never reject
+        for it in items:
+            it["keep"], it["reason"] = True, ""
     for it in items:
         it.pop("hash", None)
         it.pop("sig", None)
@@ -381,7 +384,7 @@ def make_video_thumb(path: Path, t: float, out: Path) -> bool:
     return p.returncode == 0 and out.exists()
 
 
-def cull_videos(videos: list[Path], pdir: Path, max_keep: int, progress) -> list[dict]:
+def cull_videos(videos: list[Path], pdir: Path, max_keep: int, progress, keep_all: bool = False) -> list[dict]:
     cache_path = pdir / "videos.json"
     cache = {}
     if cache_path.exists():
@@ -443,7 +446,8 @@ def cull_videos(videos: list[Path], pdir: Path, max_keep: int, progress) -> list
             sc = 0.5 * float(sharp[s:e].mean()) + 0.3 * _motion_score(mo) + 0.2 * float(expo[s:e].mean())
             scored.append((sc, s, e, mo))
         scored.sort(reverse=True)
-        want = int(min(5, max(1, round(a["duration"] / 6.0))))
+        want = (int(min(12, max(1, round(a["duration"] / WINDOW_S)))) if keep_all
+                else int(min(5, max(1, round(a["duration"] / 6.0)))))
         taken: list[tuple] = []
         for sc, s, e, mo in scored:
             if len(taken) >= want:
@@ -479,6 +483,10 @@ def cull_videos(videos: list[Path], pdir: Path, max_keep: int, progress) -> list
                 if s["video_index"] == vi:
                     s["best_of_video"] = s is top
 
+    if keep_all:
+        for s in segs:
+            s["keep"], s["reason"] = True, ""
+        return segs
     good = [s for s in segs if not s["reason"]]
     firsts = sorted([s for s in good if s["best_of_video"]], key=lambda x: -x["score"])[:max_keep]
     for s in firsts:
@@ -494,7 +502,7 @@ def cull_videos(videos: list[Path], pdir: Path, max_keep: int, progress) -> list
 
 # --------------------------------------------------------------------- main
 
-def cull_folder(folder: str, max_photos: int, max_segments: int, progress) -> dict:
+def cull_folder(folder: str, max_photos: int, max_segments: int, progress, keep_all: bool = False) -> dict:
     folder_p = Path(folder)
     if not folder_p.is_dir():
         raise ValueError(f"Folder not found: {folder}")
@@ -503,14 +511,14 @@ def cull_folder(folder: str, max_photos: int, max_segments: int, progress) -> di
     photos, videos = scan_folder(folder_p)
     if not photos and not videos:
         raise ValueError("No photos or videos found in that folder.")
-    p_items = cull_photos(photos, pdir, max_photos, lambda m, f: progress(m, 0.05 + 0.45 * f))
-    v_items = cull_videos(videos, pdir, max_segments, lambda m, f: progress(m, 0.5 + 0.48 * f))
+    p_items = cull_photos(photos, pdir, max_photos, lambda m, f: progress(m, 0.05 + 0.45 * f), keep_all)
+    v_items = cull_videos(videos, pdir, max_segments, lambda m, f: progress(m, 0.5 + 0.48 * f), keep_all)
     items = sorted(p_items + v_items, key=lambda x: x["time"])
     t0 = items[0]["time"] if items else 0
     for it in items:
         it["minute"] = round((it["time"] - t0) / 60.0, 1)
     project = {
-        "folder": str(folder_p), "items": items,
+        "folder": str(folder_p), "items": items, "keep_all": keep_all,
         "stats": {"photos_found": len(photos), "videos_found": len(videos),
                   "photos_kept": sum(1 for i in p_items if i["keep"]),
                   "segments_found": len(v_items),
