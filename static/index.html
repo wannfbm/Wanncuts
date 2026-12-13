@@ -176,6 +176,37 @@
   .baslot img.set { display: block; } .baslot img.set + span { display: none; }
   .baslot span { font-size: 12px; color: var(--muted, #999); display: block; padding: 30px 0; }
   dialog h3 { margin: 0 0 14px; }
+  .mode { display: grid; gap: 22px; min-width: 0; } .mode[hidden] { display: none; }
+  body[data-mode="tools"] #resultSec { display: none; }
+  h4.sect { margin: 18px 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  .modes { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+  .modes button { border: none; background: none; color: var(--muted); padding: 7px 16px; border-radius: 7px; font-weight: 600; }
+  .modes button.on { background: var(--panel2); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  .seg2 { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg2 button { border: none; border-radius: 0; background: none; color: var(--muted); padding: 8px 14px; font-size: 13px; }
+  .seg2 button + button { border-left: 1px solid var(--line); }
+  .seg2 button.on { background: var(--panel2); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  .opts3 { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(140px, 1fr) minmax(280px, 2.4fr); gap: 14px; margin: 14px 0 4px; }
+  details.more { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 10px 0 16px; background: var(--panel2); }
+  details.more > summary { cursor: pointer; font-weight: 600; font-size: 14px; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+  details.more > summary::-webkit-details-marker { display: none; }
+  details.more > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; display: inline-block; }
+  details.more[open] > summary::before { transform: rotate(90deg); }
+  details.more[open] > summary { margin-bottom: 10px; }
+  .moresum { font-weight: 400; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .menuwrap { position: relative; }
+  .menu { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 20; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; min-width: 220px; box-shadow: 0 8px 30px rgba(0,0,0,.45); }
+  .menu[hidden] { display: none; }
+  .menu > button, .menu .row > button { text-align: left; }
+  .subtabs { display: flex; gap: 2px; margin: 16px 0 10px; border-bottom: 1px solid var(--line); }
+  .subtabs button { border: none; background: none; color: var(--muted); padding: 7px 12px; border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; font-size: 13.5px; }
+  .subtabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+  .subtabs button[hidden] { display: none; }
+  .subtabs .badge { background: var(--accent); color: #fff; border-radius: 9px; font-size: 11px; padding: 0 6px; margin-left: 5px; }
+  .toolgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+  .tool { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .tool .sub { margin: 6px 0 12px; font-size: 13px; }
+  @media (max-width: 900px) { .opts3 { grid-template-columns: 1fr; } header { flex-wrap: wrap; gap: 10px; } }
   dialog .field { margin-bottom: 14px; }
   .keydot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; background: var(--bad); }
   .keydot.on { background: var(--ok); }
@@ -189,16 +220,21 @@
 <body>
 <header>
   <div class="brand">Wann<span>Cuts</span></div>
-  <button id="btnSettings"><span class="keydot" id="keydot"></span>Settings</button>
+  <nav class="modes" id="modes" aria-label="Mode">
+    <button data-mode="edit" class="on">Edit</button><button data-mode="finish">Finish a video</button><button data-mode="subs">Subtitles</button><button data-mode="tools">Tools</button>
+  </nav>
+  <div class="row" style="gap:8px">
+    <button id="btnSettings"><span class="keydot" id="keydot"></span>Settings</button>
     <button id="btnQuit" title="Close WannCuts (it keeps running in the background until you quit)">Quit</button>
+  </div>
 </header>
 
 <main>
+  <div class="mode" data-mode="edit">
   <section>
     <h2>Pick your footage</h2>
-    <p class="sub">WannCuts scores every photo and video on your PC and keeps the sharpest, best exposed, least repetitive shots.</p>
     <div class="row" style="margin-bottom:14px;align-items:flex-end">
-      <div class="grow field" style="margin:0"><label for="projName">Project name: every version is saved as this name plus a number (julienrs6_V1, julienrs6_V2…)</label>
+      <div class="grow field" style="margin:0"><label for="projName" title="Every version is saved as this name plus a number: julienrs6_V1, julienrs6_V2…">Project name</label>
         <input type="text" id="projName" placeholder="julienrs6" spellcheck="false"></div>
       <button id="btnOpenProj" title="Pick a WannCuts_output folder, or one version folder inside it">Open a saved project…</button>
     </div>
@@ -208,19 +244,21 @@
       <button class="primary" id="btnCull">Find the best shots</button>
       <button id="btnReset" title="Clear the analysis, the preview and every text box">Reset</button>
     </div>
-    <div class="field" style="margin-top:14px">
-      <label for="cullPrompt">What should the cull look for? (optional, needs an API key)</label>
-      <textarea id="cullPrompt" style="min-height:64px" placeholder="Before and after of the wheels: the same wheel dirty, then clean. Foam shots, the pressure washer, Jul's face, the final reveal of the whole car."></textarea>
-      <div class="row" style="gap:10px;margin-top:10px;align-items:center">
-        <label class="chk" style="margin:0"><input type="checkbox" id="listenSpeech"> Listen to what's said in the videos (for talking videos: the edit is built around the best lines, with B-roll over the voice)</label>
-        <select id="speechLang" aria-label="Spoken language" style="width:auto"><option value="fr">Français</option><option value="en">English</option><option value="auto">Auto</option></select>
+    <div class="row" style="gap:14px;margin-top:14px;align-items:center">
+      <div class="seg2" id="cullMode" role="radiogroup" aria-label="What to do with the folder">
+        <button type="button" data-v="cull" class="on" title="WannCuts scores every photo and video and keeps the sharpest, best exposed, least repetitive shots">Find the best shots</button>
+        <button type="button" data-v="keep" title="You already culled this folder: keep every file, just sort them, label each shot and find the before/after pairs">Keep my selection</button>
       </div>
-      <label class="chk" style="margin:10px 0 0"><input type="checkbox" id="keepAll"> I already culled this folder myself: keep every photo and video, just sort them, label what each shot shows and find the before/after pairs (labels and pairs need an API key)</label>
-      <div class="hint" style="margin-top:6px">Leave empty to keep the sharpest, best exposed shots. With a description, Claude looks at every shot and keeps what your edit needs, tags each one, and pairs matching before/after shots.</div>
+      <label class="chk" style="margin:0" title="For talking videos: WannCuts listens to what's said and builds the edit around the best lines, with B-roll over the voice"><input type="checkbox" id="listenSpeech"> Talking video</label>
+      <select id="speechLang" aria-label="Spoken language" style="width:auto" hidden><option value="fr">Français</option><option value="en">English</option><option value="auto">Auto</option></select>
+      <input type="checkbox" id="keepAll" hidden>
+    </div>
+    <div class="field" style="margin-top:12px">
+      <label for="cullPrompt">What should the cull look for? (optional, needs an API key)</label>
+      <textarea id="cullPrompt" style="min-height:56px" placeholder="Before and after of the wheels: the same wheel dirty, then clean. Foam shots, the pressure washer, Jul's face, the final reveal of the whole car."></textarea>
     </div>
     <div id="cullArea" hidden>
       <div class="stats" id="stats"></div>
-      <div class="row" style="margin:-4px 0 10px"><button type="button" id="btnBA">Before/after for Instagram…</button></div>
       <div class="tabs">
         <button class="tab on" data-f="keep">Kept</button>
         <button class="tab" data-f="drop">Rejected</button>
@@ -239,21 +277,27 @@
     <div class="notice" id="nokey" hidden>No Claude API key yet, so prompts are only matched by simple keywords and the app cannot look at your shots. Add a key in <a href="#" id="lnkSettings">Settings</a> for edits that follow your prompt.</div>
     <textarea id="prompt" placeholder="Make a TikTok/Instagram style dynamic edit of my friend washing the car. Include a before and after."></textarea>
     <div class="chips" id="chips"></div>
-    <div class="opts">
+    <div class="opts3">
       <div class="field"><label>Format</label>
         <select id="aspect"><option value="9:16">9:16 vertical (TikTok, Reels)</option><option value="4:5">4:5 (Instagram feed)</option><option value="1:1">1:1 square</option><option value="16:9">16:9 horizontal</option></select></div>
       <div class="field"><label>Length</label>
         <select id="length"><option value="auto">Auto</option><option value="10">about 10 s</option><option value="15">about 15 s</option><option value="20">about 20 s</option><option value="30">about 30 s</option><option value="45">about 45 s</option><option value="60">about 60 s</option><option value="90">about 90 s</option><option value="120">about 2 min</option></select></div>
+      <div class="field"><label>Music (optional) and where to start it, in seconds</label>
+        <div class="row"><input type="text" id="music" placeholder="Path to an audio file" spellcheck="false"><input type="number" id="musicStart" min="0" step="0.5" value="0" style="width:84px;flex:none"><button id="btnMusic">Browse…</button></div></div>
+    </div>
+    <details class="more" id="moreOpts">
+      <summary>More options <span class="moresum" id="moreSum"></span></summary>
+      <div class="opts">
       <div class="field"><label>Shots that don't fit the format</label>
         <select id="framing"><option value="crop">Crop to fill the frame</option><option value="blur">Show whole shot on a blurred background</option></select></div>
       <div class="field"><label>Sound of the video clips</label>
         <select id="clipSound"><option value="off">Off (music only)</option><option value="keep">Keep original sound</option></select></div>
-    </div>
+      </div>
+    <label class="chk"><input type="checkbox" id="audioFix" checked> Clean up the audio: remove background noise from the clips, lower the music when someone talks, even volume for social media</label>
     <div class="field" id="storyBox"><label for="storyOrder">Talking videos ("Listen to what's said" on): order of what's said</label>
       <select id="storyOrder" style="width:auto"><option value="auto">Claude decides (strongest line first as a hook)</option><option value="recorded">Keep the order it was recorded in</option><option value="script">Follow my script</option></select>
       <textarea id="script" hidden style="min-height:90px;margin-top:8px" placeholder="Paste the script or the main points, one per line, in the order you want. Claude finds each line in what was said and keeps the best take."></textarea>
       <label class="chk" style="margin:8px 0 0"><input type="checkbox" id="jumpZoom" checked> Hide jump cuts with a slight alternating zoom on the speaker</label></div>
-    <label class="chk"><input type="checkbox" id="audioFix" checked> Clean up the audio: remove background noise from the clips, lower the music when someone talks, even volume for social media</label>
     <div class="row brandrow">
       <div class="field" style="margin:0"><label for="edBrand">Brand (logo, outro card)</label>
         <div class="row" style="gap:6px"><select id="edBrand" class="brandSel" style="width:auto;min-width:180px"><option value="">None</option></select><button class="brandManage" type="button">Manage brands…</button></div></div>
@@ -267,81 +311,17 @@
       <div class="field" style="margin:0"><label for="variations">How many takes</label>
         <select id="variations" style="width:auto"><option value="1">1 edit</option><option value="2">2 different takes</option><option value="3">3 different takes</option></select></div>
     </div>
-    <div class="opts2">
+      <div class="opts2">
       <div class="field"><label>Reference video for pacing and feel (optional): file or link</label>
         <div class="row"><input type="text" id="reference" placeholder="Path to a video, or a link" spellcheck="false"><button id="btnRef">Browse…</button></div></div>
-      <div class="field"><label>Music to cut to (optional) and where to start it, in seconds</label>
-        <div class="row"><input type="text" id="music" placeholder="Path to an audio file" spellcheck="false"><input type="number" id="musicStart" min="0" step="0.5" value="0" style="width:84px;flex:none"><button id="btnMusic">Browse…</button></div></div>
-    </div>
+      </div>
+    </details>
     <button class="primary" id="btnMake">Make the edit</button>
     <div class="error" id="err2" hidden></div>
   </section>
+  </div>
 
-  <section id="resultSec" class="wide" hidden>
-    <div class="reshead">
-      <div><h2>Preview and modify</h2><p class="sub" id="resTitle"></p></div>
-      <div class="row" style="gap:8px">
-        <select id="verSel" aria-label="Version" style="width:auto"></select>
-        <button id="btnUndo" title="Go back to the previous version. Nothing is deleted.">↶ Undo</button>
-        <div class="seg" data-for="resLayout"><button data-m="auto" class="on">Auto</button><button data-m="split">Side by side</button><button data-m="theater">Theater</button></div>
-      </div>
-    </div>
-    <div class="result split" id="resLayout">
-      <div class="stage"><video id="player" controls playsinline loop></video><img id="subOverlay" class="subov" alt="" hidden><div id="liveBadge" class="livebadge" hidden>Live preview · not burned yet</div></div>
-      <div class="side">
-        <div>
-          <p class="notes" id="notes"></p>
-          <div class="meta" id="meta"></div>
-          <div class="error" id="warn" hidden></div>
-          <div class="shots" id="tableWrap"><table><thead id="shotHead"></thead><tbody id="shotRows"></tbody></table></div>
-          <div id="cueBox" hidden>
-            <div class="cues" id="cues"></div>
-            <div class="hint" style="margin:0">Click a time to jump there in the video. Fix any misheard word, empty a line to remove it. Use − / + next to a line to resize the whole line. Click a word to change its color and its own size, then apply.</div>
-          </div>
-        </div>
-        <div>
-          <div id="modWrap">
-            <label for="feedback" style="font-size:14px;color:var(--text);font-weight:600">Modify this version: write what should change</label>
-            <textarea id="feedback" style="min-height:76px" placeholder="Faster in the first 5 seconds, drop the shaky hose shot, make shot 4 less orange, end on the wheels."></textarea>
-          </div>
-          <div class="row" style="margin-top:10px">
-            <button class="primary" id="btnRevise">Apply changes</button>
-            <button id="btnLive" hidden aria-pressed="false" title="Play the video without burned subtitles and draw your edited subtitles on top, exactly as they will be burned">Live preview</button>
-            <button id="btnHand">Edit shots by hand</button>
-            <button id="btnSaveStyle" title="Remember how this edit is cut (look, pacing, transitions, effects) to reuse it">Save this style</button>
-            <button id="btnAddSubs">Add subtitles</button>
-            <select id="subLang3" aria-label="Subtitle language" style="width:auto"><option value="fr">FR</option><option value="en">EN</option><option value="auto">Auto</option></select>
-            <button id="btnOpen">Open folder</button>
-          </div>
-          <div id="postBox" hidden>
-            <div class="row" style="gap:12px;align-items:flex-start;margin-top:14px">
-              <a id="coverLink" target="_blank" title="Open the cover image"><img id="coverImg" alt="Cover image" style="width:92px;border-radius:8px;display:block"></a>
-              <div style="flex:1;min-width:0">
-                <label for="captionTxt" style="font-size:14px;color:var(--text);font-weight:600">Caption for the post</label>
-                <textarea id="captionTxt" style="min-height:84px;font-size:13px"></textarea>
-                <div class="row" style="margin-top:6px;gap:8px"><button id="btnCopyCap" type="button">Copy caption + hashtags</button><span class="hint" id="copyOk" style="margin:0" hidden>Copied</span></div>
-              </div>
-            </div>
-          </div>
-          <div id="revBox" class="revbox">
-            <div class="row" style="gap:8px;align-items:center">
-              <button id="btnSendClient" type="button" title="Upload this version to your review page so the client can watch it and comment">Send to client</button>
-              <input type="text" id="revLink" readonly hidden style="flex:1;min-width:180px;font-size:13px" aria-label="Review link">
-              <button id="btnCopyLink" type="button" hidden>Copy link</button>
-              <button id="btnRevRefresh" type="button" hidden title="Check for new client comments">Refresh</button>
-            </div>
-            <div class="hint" id="revStatus" style="margin:6px 0 0"></div>
-            <div id="revList" class="revlist"></div>
-            <div class="row" style="margin-top:6px"><button id="btnRevUse" type="button" hidden>Use the open comments as changes</button></div>
-          </div>
-          <div class="hint" id="histBox" hidden></div>
-          <div class="hint" id="resHint"></div>
-          <div class="error" id="err3" hidden></div>
-        </div>
-      </div>
-    </div>
-    <div id="editorBox" hidden></div>
-  </section>
+  <div class="mode" data-mode="finish" hidden>
   <section class="wide">
     <h2>Finish a video you already edited</h2>
     <p class="sub">Load a video that is already cut and say what it still needs: a look, per-shot color, flashes on the cuts, zooms, text, music, a vertical version. Your original file is not changed. The result opens in Preview and modify.</p>
@@ -369,6 +349,8 @@
     <div class="error" id="err5" hidden></div>
   </section>
 
+  </div>
+  <div class="mode" data-mode="subs" hidden>
   <section>
     <h2>Subtitles</h2>
     <p class="sub">Add subtitles to an edit made here or to any finished video. Speech is transcribed on this PC and burned into a new copy of the video, which opens in Preview and modify, where you can fix any line or word.</p>
@@ -385,6 +367,94 @@
     <button class="primary" id="btnTranscribe">Make subtitles</button>
     <div class="error" id="err4" hidden></div>
   </section>
+  </div>
+  <section id="resultSec" class="wide" hidden>
+    <div class="reshead">
+      <div><h2>Preview and modify</h2><p class="sub" id="resTitle"></p></div>
+      <div class="row" style="gap:8px">
+        <select id="verSel" aria-label="Version" style="width:auto"></select>
+        <button id="btnUndo" title="Go back to the previous version. Nothing is deleted.">↶ Undo</button>
+        <div class="seg" data-for="resLayout"><button data-m="auto" class="on">Auto</button><button data-m="split">Side by side</button><button data-m="theater">Theater</button></div>
+      </div>
+    </div>
+    <div class="result split" id="resLayout">
+      <div class="stage"><video id="player" controls playsinline loop></video><img id="subOverlay" class="subov" alt="" hidden><div id="liveBadge" class="livebadge" hidden>Live preview · not burned yet</div></div>
+      <div class="side">
+        <div>
+          <p class="notes" id="notes"></p>
+          <div class="meta" id="meta"></div>
+          <div class="error" id="warn" hidden></div>
+        </div>
+        <div>
+          <div id="modWrap">
+            <label for="feedback" style="font-size:14px;color:var(--text);font-weight:600">Modify this version: write what should change</label>
+            <textarea id="feedback" style="min-height:76px" placeholder="Faster in the first 5 seconds, drop the shaky hose shot, make shot 4 less orange, end on the wheels."></textarea>
+          </div>
+          <div class="row" style="margin-top:10px;position:relative">
+            <button class="primary" id="btnRevise">Apply changes</button>
+            <button id="btnLive" hidden aria-pressed="false" title="Play the video without burned subtitles and draw your edited subtitles on top, exactly as they will be burned">Live preview</button>
+            <button id="btnHand">Edit shots by hand</button>
+            <button id="btnSendClient" type="button" title="Upload this version to your review page so the client can watch it and comment">Send to client</button>
+            <div class="menuwrap"><button type="button" id="btnMore" aria-haspopup="true" aria-expanded="false">More ▾</button>
+              <div class="menu" id="moreMenu" hidden>
+                <button id="btnSaveStyle" title="Remember how this edit is cut (look, pacing, transitions, effects) to reuse it">Save this style</button>
+                <div class="row" style="gap:6px;flex-wrap:nowrap"><button id="btnAddSubs" style="flex:1">Add subtitles</button><select id="subLang3" aria-label="Subtitle language" style="width:auto"><option value="fr">FR</option><option value="en">EN</option><option value="auto">Auto</option></select></div>
+                <button id="btnOpen">Open folder</button>
+              </div></div>
+          </div>
+          <div class="subtabs" id="subTabs"><button data-p="shots" class="on" id="stShots">Shots</button><button data-p="post" id="stPost">Post</button><button data-p="client" id="stClient">Client</button><button data-p="hist" id="stHist">History</button></div>
+          <div class="subpanel" data-p="shots" id="spShots">
+          <div class="shots" id="tableWrap"><table><thead id="shotHead"></thead><tbody id="shotRows"></tbody></table></div>
+          <div id="cueBox" hidden>
+            <div class="cues" id="cues"></div>
+            <div class="hint" style="margin:0">Click a time to jump there in the video. Fix any misheard word, empty a line to remove it. Use − / + next to a line to resize the whole line. Click a word to change its color and its own size, then apply.</div>
+          </div>
+          </div>
+          <div class="subpanel" data-p="post" hidden>
+          <div id="postBox" hidden>
+            <div class="row" style="gap:12px;align-items:flex-start;margin-top:14px">
+              <a id="coverLink" target="_blank" title="Open the cover image"><img id="coverImg" alt="Cover image" style="width:92px;border-radius:8px;display:block"></a>
+              <div style="flex:1;min-width:0">
+                <label for="captionTxt" style="font-size:14px;color:var(--text);font-weight:600">Caption for the post</label>
+                <textarea id="captionTxt" style="min-height:84px;font-size:13px"></textarea>
+                <div class="row" style="margin-top:6px;gap:8px"><button id="btnCopyCap" type="button">Copy caption + hashtags</button><span class="hint" id="copyOk" style="margin:0" hidden>Copied</span></div>
+              </div>
+            </div>
+          </div>
+          </div>
+          <div class="subpanel" data-p="client" hidden>
+          <div id="revBox" >
+            <div class="row" style="gap:8px;align-items:center">
+              <input type="text" id="revLink" readonly hidden style="flex:1;min-width:180px;font-size:13px" aria-label="Review link">
+              <button id="btnCopyLink" type="button" hidden>Copy link</button>
+              <button id="btnRevRefresh" type="button" hidden title="Check for new client comments">Refresh</button>
+            </div>
+            <div class="hint" id="revStatus" style="margin:6px 0 0"></div>
+            <div id="revList" class="revlist"></div>
+            <div class="row" style="margin-top:6px"><button id="btnRevUse" type="button" hidden>Use the open comments as changes</button></div>
+          </div>
+          </div>
+          <div class="subpanel" data-p="hist" hidden>
+          <div class="hint" id="histBox" hidden></div>
+          </div>
+          <div class="hint" id="resHint"></div>
+          <div class="error" id="err3" hidden></div>
+        </div>
+      </div>
+    </div>
+    <div id="editorBox" hidden></div>
+  </section>
+  <div class="mode" data-mode="tools" hidden>
+  <section>
+    <h2>Tools</h2>
+    <div class="toolgrid">
+      <div class="tool"><b>Before/after for Instagram</b><p class="sub">A swipe video, a split image and a 2-photo carousel from a before/after pair of the folder you analyzed in Edit.</p><button type="button" id="btnBA">Make a before/after…</button><div class="error" id="errTools" hidden></div></div>
+      <div class="tool"><b>Brands</b><p class="sub">Logo watermark and outro card for each client, used by Edit and Finish.</p><button class="brandManage" type="button">Manage brands…</button></div>
+      <div class="tool"><b>Style presets</b><p class="sub">Saved ways of cutting (look, pacing, transitions). Save one from Preview with More → Save this style. Pick one in Edit → More options.</p><div class="row" style="gap:6px"><select id="toolStyles" style="width:auto;min-width:180px"></select><button type="button" id="toolStyleDel">Delete</button></div></div>
+      <div class="tool"><b>Open a saved project</b><p class="sub">Reopen the versions of an earlier project to keep working on them.</p><button type="button" id="btnOpenProj2">Open a saved project…</button></div>
+    </div>
+  </section>
+  </div>
 </main>
 
 <div id="bar"><div id="barMsg">Working…</div><div class="track"><div class="fill" id="barFill"></div></div></div>
@@ -485,8 +555,9 @@
     <div class="row" style="gap:8px"><button type="button" id="bkClose">Close</button><button type="button" class="primary" id="bkSave">Save brand</button></div></div>
 </dialog>
 
-<dialog id="dlg">
+<dialog id="dlg" style="max-height:92vh;overflow-y:auto">
   <h3>Settings</h3>
+  <h4 class="sect">Claude</h4>
   <div class="field"><label>Claude API key (stored only on this PC, in config.json next to the app)</label>
     <input type="password" id="apiKey" placeholder="sk-ant-…" autocomplete="off"></div>
   <div class="field"><label>Model</label><select id="model"></select></div>
@@ -494,16 +565,19 @@
     <div class="grow field"><label>Max photos to keep</label><input type="number" id="maxPhotos" min="5" max="150"></div>
     <div class="grow field"><label>Max video moments to keep</label><input type="number" id="maxSegs" min="5" max="150"></div>
   </div>
-  <div class="field"><label for="encoderSel">Rendering</label>
+  <h4 class="sect">Rendering</h4>
+  <div class="field"><label for="encoderSel">Encoder</label>
     <select id="encoderSel"><option value="auto">Graphics card when available (much faster)</option><option value="cpu">Processor only</option></select>
     <div class="row" style="margin-top:6px;gap:8px;align-items:center"><span class="hint" id="gpuLine" style="margin:0;flex:1">Checking the graphics card…</span>
       <button type="button" id="btnGetFfmpeg" hidden>Get the graphics card version (~150 MB)</button></div></div>
-  <div class="field"><label for="revSite">Client review links: your site and its key</label>
+  <h4 class="sect">Client review links</h4>
+  <div class="field"><label for="revSite">Your site and its key</label>
     <input type="text" id="revSite" placeholder="https://wann.ca" spellcheck="false">
     <div class="row" style="gap:8px;margin-top:6px"><input type="text" id="revKey" placeholder="Review key" spellcheck="false" style="flex:1;font-family:ui-monospace,monospace;font-size:12px">
       <button type="button" id="btnRevKeyGen">New key</button><button type="button" id="btnRevKeyCopy">Copy</button></div>
     <div class="hint" style="margin:4px 0 0">The same key goes in Cloudflare as the secret WANNCUTS_KEY of your site.</div></div>
   <div class="hint" id="spentLine" style="margin:0 0 10px"></div>
+  <h4 class="sect">Updates</h4>
   <div class="row" style="margin:0 0 12px;align-items:center;gap:8px">
     <span class="hint" id="updLine" style="margin:0;flex:1">Updates: not checked yet.</span>
     <button id="btnUpdCheck">Check for updates</button><button id="btnUpdate">Update now</button>
@@ -608,6 +682,7 @@ $("btnMusic").onclick = () => browse("audio", "music");
 
 function keepAllUi() {
   const on = $("keepAll").checked;
+  document.querySelectorAll("#cullMode button").forEach(b => b.classList.toggle("on", (b.dataset.v === "keep") === on));
   $("btnCull").textContent = on ? "Sort my shots" : "Find the best shots";
   document.querySelector('label[for="cullPrompt"]').textContent = on
     ? "Anything Claude should know about this footage? (optional, e.g. what the before/afters are)"
@@ -687,7 +762,8 @@ function baPicking(k) {
 $("baSlotB").onclick = () => baPicking("before");
 $("baSlotA").onclick = () => baPicking("after");
 $("btnBA").onclick = () => {
-  if (!project) return;
+  if (!project) { showErr("errTools", "First analyze or sort a folder in Edit → Pick your footage."); return; }
+  showErr("errTools", "");
   const sel = $("baPair"); sel.innerHTML = "";
   for (const [i, p] of (project.pairs || []).entries()) sel.add(new Option(`${p.subject}: ${p.before} → ${p.after}`, String(i)));
   sel.add(new Option("Pick my own two shots", "own"));
@@ -1207,8 +1283,15 @@ async function loadStyles(sel) {
     $("styleSel").innerHTML = '<option value="">None</option>' + r.styles.map(s => `<option>${s.name.replace(/</g, "&lt;")}</option>`).join("");
     $("styleSel").value = r.styles.some(s => s.name === cur) ? cur : "";
     $("styleDel").hidden = !$("styleSel").value;
+    $("toolStyles").innerHTML = r.styles.length ? r.styles.map(s => `<option>${s.name.replace(/</g, "&lt;")}</option>`).join("") : "<option value=''>No style saved yet</option>";
+    $("toolStyleDel").disabled = !r.styles.length;
+    moreSummary();
   } catch (e) {}
 }
+$("toolStyleDel").onclick = async () => {
+  const n = $("toolStyles").value; if (!n || !confirm(`Delete the style preset "${n}"?`)) return;
+  await api("/api/styles/delete", { name: n }); loadStyles($("styleSel").value === n ? "" : undefined);
+};
 $("styleSel").onchange = () => { $("styleDel").hidden = !$("styleSel").value; };
 $("styleDel").onclick = async () => {
   const n = $("styleSel").value; if (!n || !confirm(`Delete the style preset "${n}"?`)) return;
@@ -1221,6 +1304,71 @@ $("btnSaveStyle").onclick = async () => {
   catch (e) { showErr("err3", e.message); }
 };
 loadStyles();
+
+// ---- layout: modes, options summary, More menu, sub-tabs ----
+function setMode(m) {
+  document.body.dataset.mode = m;
+  document.querySelectorAll("#modes button").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
+  document.querySelectorAll("main > .mode").forEach(p => p.hidden = p.dataset.mode !== m);
+  try { localStorage.setItem("wcMode", m); } catch (e) {}
+}
+document.querySelectorAll("#modes button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+try { setMode(localStorage.getItem("wcMode") || "edit"); } catch (e) { setMode("edit"); }
+$("btnOpenProj2").onclick = () => { setMode("edit"); $("btnOpenProj").click(); };
+
+document.querySelectorAll("#cullMode button").forEach(b => b.onclick = () => { $("keepAll").checked = b.dataset.v === "keep"; keepAllUi(); });
+function talkingUi() {
+  const on = $("listenSpeech").checked;
+  $("speechLang").hidden = !on; $("storyBox").hidden = !on; moreSummary();
+}
+$("listenSpeech").addEventListener("change", talkingUi);
+
+function moreSummary() {
+  const bits = [], sel = id => $(id).options[$(id).selectedIndex];
+  if ($("framing").value !== "crop") bits.push("whole shot on blur");
+  if ($("clipSound").value === "keep") bits.push("clip sound on");
+  if (!$("audioFix").checked) bits.push("audio cleanup off");
+  if ($("listenSpeech").checked && $("storyOrder").value !== "auto") bits.push($("storyOrder").value === "script" ? "follows my script" : "recorded order");
+  if ($("listenSpeech").checked && !$("jumpZoom").checked) bits.push("no jump-cut zoom");
+  if ($("edBrand").value) bits.push("brand: " + $("edBrand").value);
+  const xf = [...document.querySelectorAll(".edXf:checked")].map(x => x.value); if (xf.length) bits.push("also " + xf.join(", "));
+  if ($("styleSel").value) bits.push("style: " + $("styleSel").value);
+  if ($("variations").value !== "1") bits.push($("variations").value + " takes");
+  if ($("reference").value.trim()) bits.push("reference video");
+  $("moreSum").textContent = bits.length ? "· " + bits.join(" · ") : "· framing, sound, brand, style, takes, reference";
+}
+$("moreOpts").addEventListener("change", moreSummary);
+$("moreOpts").addEventListener("input", moreSummary);
+
+const menu = $("moreMenu");
+$("btnMore").onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; $("btnMore").setAttribute("aria-expanded", String(!menu.hidden)); };
+menu.addEventListener("click", e => { if (e.target.tagName === "BUTTON") menu.hidden = true; });
+document.addEventListener("click", e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== $("btnMore")) menu.hidden = true; });
+
+let subTab = "shots";
+function showSub(p) {
+  subTab = p;
+  document.querySelectorAll("#subTabs button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
+  document.querySelectorAll("#resultSec .subpanel").forEach(x => x.hidden = x.dataset.p !== p);
+}
+document.querySelectorAll("#subTabs button").forEach(b => b.onclick = () => showSub(b.dataset.p));
+function syncSubTabs() {
+  $("stShots").textContent = ver && ver.kind === "subs" ? "Subtitle lines" : "Shots";
+  $("stPost").hidden = $("postBox").hidden;
+  $("stHist").hidden = $("histBox").hidden;
+  const open = rev && ver ? (rev.comments || []).filter(c => !c.done && c.v === ver.n).length : 0;
+  $("stClient").innerHTML = "Client" + (open ? `<span class="badge">${open}</span>` : "");
+  const cur = document.querySelector(`#subTabs button[data-p="${subTab}"]`);
+  showSub(cur && !cur.hidden ? subTab : "shots");
+}
+const _showVersion = showVersion;
+showVersion = function (v, quiet) {
+  if (!quiet && document.body.dataset.mode === "tools") setMode(v && v.kind === "finish" ? "finish" : v && v.kind === "subs" ? "subs" : "edit");
+  _showVersion(v, quiet); syncSubTabs();
+};
+const _reviewRefresh = reviewRefresh;
+reviewRefresh = async function () { await _reviewRefresh(); syncSubTabs(); };
+setTimeout(() => { keepAllUi(); talkingUi(); moreSummary(); }, 300);
 const xf = cls => [...document.querySelectorAll("." + cls + ":checked")].map(c => c.value);
 loadBrands();
 
