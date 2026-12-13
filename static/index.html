@@ -123,6 +123,15 @@
   #bar .fill { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
   dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; width: min(520px, 92vw); }
   dialog::backdrop { background: rgba(0,0,0,.6); }
+  .revbox { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .revlist { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; max-height: 260px; overflow-y: auto; }
+  .revc { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; cursor: pointer; }
+  .revc:hover { border-color: var(--muted, #888); }
+  .revc.done { opacity: .5; }
+  .revc .rt { font-family: ui-monospace, monospace; color: var(--accent, #e8b04a); white-space: nowrap; }
+  .revc .rw { color: var(--muted, #999); font-size: 12px; }
+  .revc p { margin: 2px 0 0; white-space: pre-wrap; }
+  .revc input { margin-top: 2px; }
   .baslot { width: 150px; cursor: pointer; border: 2px solid var(--line); border-radius: 10px; padding: 8px; text-align: center; }
   .baslot.on { border-color: var(--accent, #e8b04a); }
   .baslot img { width: 100%; aspect-ratio: 4/5; object-fit: cover; border-radius: 6px; background: #000; display: none; }
@@ -276,6 +285,17 @@
               </div>
             </div>
           </div>
+          <div id="revBox" class="revbox">
+            <div class="row" style="gap:8px;align-items:center">
+              <button id="btnSendClient" type="button" title="Upload this version to your review page so the client can watch it and comment">Send to client</button>
+              <input type="text" id="revLink" readonly hidden style="flex:1;min-width:180px;font-size:13px" aria-label="Review link">
+              <button id="btnCopyLink" type="button" hidden>Copy link</button>
+              <button id="btnRevRefresh" type="button" hidden title="Check for new client comments">Refresh</button>
+            </div>
+            <div class="hint" id="revStatus" style="margin:6px 0 0"></div>
+            <div id="revList" class="revlist"></div>
+            <div class="row" style="margin-top:6px"><button id="btnRevUse" type="button" hidden>Use the open comments as changes</button></div>
+          </div>
           <div class="hint" id="histBox" hidden></div>
           <div class="hint" id="resHint"></div>
           <div class="error" id="err3" hidden></div>
@@ -414,6 +434,11 @@
     <select id="encoderSel"><option value="auto">Graphics card when available (much faster)</option><option value="cpu">Processor only</option></select>
     <div class="row" style="margin-top:6px;gap:8px;align-items:center"><span class="hint" id="gpuLine" style="margin:0;flex:1">Checking the graphics card…</span>
       <button type="button" id="btnGetFfmpeg" hidden>Get the graphics card version (~150 MB)</button></div></div>
+  <div class="field"><label for="revSite">Client review links: your site and its key</label>
+    <input type="text" id="revSite" placeholder="https://wann.ca" spellcheck="false">
+    <div class="row" style="gap:8px;margin-top:6px"><input type="text" id="revKey" placeholder="Review key" spellcheck="false" style="flex:1;font-family:ui-monospace,monospace;font-size:12px">
+      <button type="button" id="btnRevKeyGen">New key</button><button type="button" id="btnRevKeyCopy">Copy</button></div>
+    <div class="hint" style="margin:4px 0 0">The same key goes in Cloudflare as the secret WANNCUTS_KEY of your site.</div></div>
   <div class="hint" id="spentLine" style="margin:0 0 10px"></div>
   <div class="row" style="margin:0 0 12px;align-items:center;gap:8px">
     <span class="hint" id="updLine" style="margin:0;flex:1">Updates: not checked yet.</span>
@@ -438,7 +463,7 @@ async function api(path, body) {
   return data;
 }
 function showErr(id, msg) { const e = $(id); e.textContent = msg || ""; e.hidden = !msg; }
-function busy(on) { for (const b of ["edRender", "btnHand", "btnReset", "btnCull", "btnMake", "btnRevise", "btnTranscribe", "btnFinish", "btnUndo", "btnAddSubs", "btnOpenProj", "verSel"]) $(b).disabled = on; }
+function busy(on) { for (const b of ["btnSendClient", "edRender", "btnHand", "btnReset", "btnCull", "btnMake", "btnRevise", "btnTranscribe", "btnFinish", "btnUndo", "btnAddSubs", "btnOpenProj", "verSel"]) $(b).disabled = on; }
 
 async function loadState() {
   cfg = await api("/api/state");
@@ -448,6 +473,7 @@ async function loadState() {
   $("model").innerHTML = cfg.models.map(m => `<option ${m === cfg.model ? "selected" : ""}>${m}</option>`).join("");
   $("maxPhotos").value = cfg.max_photos; $("maxSegs").value = cfg.max_segments;
   $("encoderSel").value = cfg.encoder || "auto";
+  $("revSite").value = cfg.review_site || ""; $("revKey").value = cfg.review_key || "";
   $("spentLine").textContent = "Spent on Claude with this app so far (estimate): $" + (cfg.spent_usd || 0).toFixed(2);
   $("apiKey").value = ""; $("apiKey").placeholder = cfg.has_key ? "Key saved (" + cfg.key_hint + "). Paste a new one to replace it" : "sk-ant-…";
   if (cfg.last_folder && !$("folder").value) { $("folder").value = cfg.last_folder; loadProject(true); }
@@ -524,6 +550,65 @@ function keepAllUi() {
     : "What should the cull look for? (optional, needs an API key)";
 }
 $("keepAll").onchange = keepAllUi;
+$("btnRevKeyGen").onclick = () => {
+  if ($("revKey").value && !confirm("Make a new key? You will need to paste it in Cloudflare again.")) return;
+  const a = new Uint8Array(24); crypto.getRandomValues(a);
+  $("revKey").value = Array.from(a, b => b.toString(16).padStart(2, "0")).join("");
+};
+$("btnRevKeyCopy").onclick = () => navigator.clipboard.writeText($("revKey").value.trim());
+let rev = null, revTimer = null;
+const mmss = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+async function reviewRefresh() {
+  let r; try { r = await api("/api/review/status"); } catch (e) { return; }
+  rev = r;
+  const has = !!r.link;
+  $("revLink").hidden = $("btnCopyLink").hidden = $("btnRevRefresh").hidden = !has;
+  if (has) $("revLink").value = r.url;
+  const sent = (r.versions || []).some(v => v.n === (ver && ver.n));
+  $("btnSendClient").textContent = sent ? "Send again" : has ? "Send this version to the client" : "Send to client";
+  const st = [];
+  if (!r.configured) st.push("Set up review links in Settings to send versions to clients.");
+  if (r.error) st.push(r.error);
+  if (has && r.versions) {
+    st.push(r.versions.length ? "On the review page: " + r.versions.map(v => "V" + v.n).join(", ") : "Nothing sent yet.");
+    for (const a of r.approvals || []) st.push(`✓ V${a.v} approved` + (a.name ? " by " + a.name : ""));
+  }
+  $("revStatus").textContent = st.join(" · ");
+  const list = $("revList"); list.innerHTML = "";
+  const cs = (r.comments || []).slice().sort((a, b) => (b.v === (ver && ver.n)) - (a.v === (ver && ver.n)) || b.v - a.v || a.t - b.t);
+  for (const c of cs) {
+    const d = document.createElement("div"); d.className = "revc" + (c.done ? " done" : "");
+    d.innerHTML = `<input type="checkbox" title="Done" ${c.done ? "checked" : ""}><div><span class="rt">V${c.v} · ${mmss(c.t)}</span> <span class="rw"></span><p></p></div>`;
+    d.querySelector(".rw").textContent = c.name || "";
+    d.querySelector("p").textContent = c.text;
+    d.onclick = e => {
+      if (e.target.tagName === "INPUT") return;
+      if (ver && c.v === ver.n) { $("player").currentTime = c.t; $("player").pause(); }
+      else $("revStatus").textContent = `That comment is on version ${c.v}: pick it in the version list to see the moment.`;
+    };
+    d.querySelector("input").onchange = async ev => {
+      c.done = ev.target.checked; d.classList.toggle("done", c.done);
+      try { await api("/api/review/resolve", { cid: c.id, done: c.done }); } catch (err) { showErr("err3", err.message); }
+    };
+    list.appendChild(d);
+  }
+  $("btnRevUse").hidden = !(r.comments || []).some(c => !c.done && ver && c.v === ver.n);
+  clearInterval(revTimer);
+  if (has) revTimer = setInterval(() => { if (!document.hidden) reviewRefresh(); }, 60000);
+}
+$("btnRevRefresh").onclick = reviewRefresh;
+$("btnCopyLink").onclick = () => { navigator.clipboard.writeText($("revLink").value); $("btnCopyLink").textContent = "Copied"; setTimeout(() => $("btnCopyLink").textContent = "Copy link", 1500); };
+$("btnRevUse").onclick = () => {
+  const open = (rev.comments || []).filter(c => !c.done && c.v === ver.n).sort((a, b) => a.t - b.t);
+  const lines = open.map(c => `At ${mmss(c.t)}: ${c.text}`);
+  const fb = $("feedback"); fb.value = (fb.value.trim() ? fb.value.trim() + "\n" : "") + "Client comments:\n" + lines.join("\n");
+  fb.focus();
+};
+$("btnSendClient").onclick = async () => {
+  showErr("err3", "");
+  try { await api("/api/review/send", {}); } catch (e) { showErr("err3", e.message); return; }
+  watchJob(r => { reviewRefresh(); $("revStatus").textContent = "Sent. Link: " + r.url; }, "err3");
+};
 const BA = { before: "", after: "", picking: "before" };
 function baSet(k, id) {
   BA[k] = id;
@@ -897,6 +982,7 @@ function showVersion(v, quiet) {
   const isSubs = v.kind === "subs";
   $("tableWrap").hidden = isSubs; $("cueBox").hidden = !isSubs; $("modWrap").hidden = isSubs;
   $("btnAddSubs").hidden = isSubs; $("subLang3").hidden = isSubs; $("btnHand").hidden = v.kind !== "edit"; $("btnSaveStyle").hidden = v.kind !== "edit";
+  reviewRefresh();
   if (v.kind !== "edit") $("editorBox").hidden = true; $("btnLive").hidden = !(isSubs && v.source_ok);
   $("btnRevise").textContent = isSubs ? "Apply subtitle changes" : "Apply changes";
   showErr("warn", ""); showErr("err3", "");
@@ -1047,7 +1133,8 @@ $("btnUpdate").onclick = async () => {
 };
 $("btnKeyClear").onclick = async () => { await api("/api/config", { api_key: "" }); await loadState(); };
 $("btnDlgSave").onclick = async () => {
-  const body = { model: $("model").value, max_photos: $("maxPhotos").value, max_segments: $("maxSegs").value, encoder: $("encoderSel").value };
+  const body = { model: $("model").value, max_photos: $("maxPhotos").value, max_segments: $("maxSegs").value, encoder: $("encoderSel").value,
+    review_site: $("revSite").value.trim(), review_key: $("revKey").value.trim() };
   if ($("apiKey").value.trim()) body.api_key = $("apiKey").value.trim();
   await api("/api/config", body); await loadState(); dlg.close();
 };

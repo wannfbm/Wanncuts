@@ -37,7 +37,9 @@ DEFAULT_CONFIG = {
     "max_segments": 60,
     "last_folder": "",
     "spent_usd": 0.0,
-    "encoder": "auto",   # auto = graphics card when it works, cpu = always the processor
+    "encoder": "auto",
+    "review_site": "",   # e.g. https://wann.ca (client review links)
+    "review_key": "",   # auto = graphics card when it works, cpu = always the processor
 }
 
 _lock = threading.Lock()

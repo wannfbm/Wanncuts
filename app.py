@@ -70,7 +70,8 @@ def _public_config() -> dict:
             "model": cfg.get("model"), "models": config.MODELS, "max_photos": cfg.get("max_photos"),
             "max_segments": cfg.get("max_segments"), "aspects": list(config.ASPECTS.keys()),
             "last_folder": cfg.get("last_folder", ""), "spent_usd": float(cfg.get("spent_usd") or 0),
-            "encoder": cfg.get("encoder", "auto")}
+            "encoder": cfg.get("encoder", "auto"),
+            "review_site": cfg.get("review_site", ""), "review_key": cfg.get("review_key", "")}
 
 
 @app.get("/api/state")
@@ -88,6 +89,10 @@ def set_config():
         upd["model"] = data["model"]
     if data.get("encoder") in ("auto", "cpu"):
         upd["encoder"] = data["encoder"]
+    if "review_site" in data:
+        upd["review_site"] = str(data["review_site"]).strip().rstrip("/")[:200]
+    if "review_key" in data:
+        upd["review_key"] = str(data["review_key"]).strip()[:200]
     for k in ("max_photos", "max_segments"):
         if k in data:
             try:
@@ -955,6 +960,84 @@ def media():
     if not p.exists() or str(p.resolve()) not in MEDIA_OK:
         abort(404)
     return send_file(p, conditional=True)
+
+
+def _video_duration(path: str) -> float:
+    import cv2
+    cap = cv2.VideoCapture(path)
+    try:
+        fps, n = cap.get(cv2.CAP_PROP_FPS) or 30.0, cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0
+        return float(n / fps) if n else 0.0
+    finally:
+        cap.release()
+
+
+@app.post("/api/review/send")
+def api_review_send():
+    """Upload the current version to the client review page (one link per project, one entry per version)."""
+    from wanncuts import review
+    st = _cur()
+    if not st or not st.get("video") or not Path(st["video"]).exists():
+        return jsonify({"error": "No video in this version."}), 400
+    try:
+        review.site()
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+    def work():
+        link = review.link_id(st["base"], st["name"])
+        dur = _video_duration(st["video"])
+        _progress("Preparing the video", 0.03)
+        path = review.review_copy(st["video"], dur, Path(st["out_dir"]), _progress)
+        try:
+            res = review.upload(link, int(st["n"]), path, st["name"], f"Version {st['n']}", dur, _progress)
+        finally:
+            if path.name == "_review_copy.mp4":
+                path.unlink(missing_ok=True)
+        st["review"] = {"id": link, "url": res["url"], "n": st["n"]}
+        session.save(st)
+        return res
+
+    if not start_job("review", work):
+        return _busy()
+    return jsonify({"ok": True})
+
+
+@app.get("/api/review/status")
+def api_review_status():
+    from wanncuts import review
+    st = _cur()
+    cfg = config.load_config()
+    out = {"configured": bool(cfg.get("review_site") and cfg.get("review_key"))}
+    if not st or not out["configured"]:
+        return jsonify(out)
+    link = review.link_id(st["base"], st["name"], create=False)
+    if not link:
+        return jsonify(out)
+    out.update(link=link, url=review.site()[0] + "/review/" + link, n=st["n"])
+    try:
+        data = review.fetch(link)
+    except Exception as e:  # offline, site down: keep the rest of the page working
+        out["error"] = f"Could not reach the review page: {e}"
+        return jsonify(out)
+    out.update(versions=data.get("versions") or [], comments=data.get("comments") or [],
+               approvals=data.get("approvals") or [])
+    return jsonify(out)
+
+
+@app.post("/api/review/resolve")
+def api_review_resolve():
+    from wanncuts import review
+    data = request.get_json(force=True) or {}
+    st = _cur()
+    link = st and review.link_id(st["base"], st["name"], create=False)
+    if not link:
+        abort(404)
+    try:
+        review.resolve(link, str(data.get("cid", ""))[:20], bool(data.get("done")))
+    except Exception as e:
+        return jsonify({"error": str(e)}), 502
+    return jsonify({"ok": True})
 
 
 BA_LAST: dict = {}
