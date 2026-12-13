@@ -123,6 +123,11 @@
   #bar .fill { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
   dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; width: min(520px, 92vw); }
   dialog::backdrop { background: rgba(0,0,0,.6); }
+  .baslot { width: 150px; cursor: pointer; border: 2px solid var(--line); border-radius: 10px; padding: 8px; text-align: center; }
+  .baslot.on { border-color: var(--accent, #e8b04a); }
+  .baslot img { width: 100%; aspect-ratio: 4/5; object-fit: cover; border-radius: 6px; background: #000; display: none; }
+  .baslot img.set { display: block; } .baslot img.set + span { display: none; }
+  .baslot span { font-size: 12px; color: var(--muted, #999); display: block; padding: 30px 0; }
   dialog h3 { margin: 0 0 14px; }
   dialog .field { margin-bottom: 14px; }
   .keydot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; background: var(--bad); }
@@ -168,6 +173,7 @@
     </div>
     <div id="cullArea" hidden>
       <div class="stats" id="stats"></div>
+      <div class="row" style="margin:-4px 0 10px"><button type="button" id="btnBA">Before/after for Instagram…</button></div>
       <div class="tabs">
         <button class="tab on" data-f="keep">Kept</button>
         <button class="tab" data-f="drop">Rejected</button>
@@ -341,6 +347,35 @@
 
 <div id="bar"><div id="barMsg">Working…</div><div class="track"><div class="fill" id="barFill"></div></div></div>
 
+<dialog id="baDlg" style="width:min(760px,96vw);max-height:94vh;overflow-y:auto">
+  <h3>Before/after export</h3>
+  <div class="field"><label for="baPair">Pair</label><select id="baPair"></select></div>
+  <div class="row" style="gap:14px;align-items:flex-start">
+    <div class="baslot" id="baSlotB" data-k="before"><div class="hint" style="margin:0 0 4px">Before</div><img alt=""><span>Click to choose, then pick a shot below</span></div>
+    <div class="baslot" id="baSlotA" data-k="after"><div class="hint" style="margin:0 0 4px">After</div><img alt=""><span>Click to choose, then pick a shot below</span></div>
+    <div class="grow">
+      <div class="field"><label for="baAspect">Format</label><select id="baAspect"><option value="4:5">4:5 Instagram feed</option><option value="1:1">1:1 square</option><option value="9:16">9:16 Reels / Stories</option><option value="16:9">16:9</option></select></div>
+      <div class="row" style="gap:8px"><div class="field grow"><label for="baLb">Before label</label><input type="text" id="baLb" value="AVANT"></div>
+        <div class="field grow"><label for="baLa">After label</label><input type="text" id="baLa" value="APRÈS"></div></div>
+    </div>
+  </div>
+  <div class="hint" id="baPickHint" style="margin:10px 0 6px">Picking the <b>before</b> shot: click one below.</div>
+  <div class="grid" id="baGrid" style="max-height:220px"></div>
+  <div class="row" style="gap:14px;margin-top:12px;flex-wrap:wrap">
+    <label class="chk" style="margin:0"><input type="checkbox" id="baSlider" checked> Swipe video</label>
+    <label class="chk" style="margin:0"><input type="checkbox" id="baSplit" checked> Split image</label>
+    <label class="chk" style="margin:0"><input type="checkbox" id="baCarousel" checked> 2 photos for a carousel</label>
+    <label class="chk" style="margin:0"><input type="checkbox" id="baAlign" checked> Line up the shots automatically</label>
+  </div>
+  <div class="hint" id="baStatus" style="margin-top:10px"></div>
+  <video id="baVideo" controls loop muted playsinline hidden style="max-height:320px;margin-top:8px;border-radius:8px;background:#000"></video>
+  <div class="err" id="errBA"></div>
+  <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">
+    <button type="button" id="baOpen" hidden>Open the folder</button>
+    <button type="button" id="baClose">Close</button>
+    <button type="button" class="primary" id="baGo">Export</button>
+  </div>
+</dialog>
 <dialog id="brandDlg" style="width:min(560px,94vw)">
   <h3>Brand kits</h3>
   <div class="row" style="gap:8px;margin-bottom:12px"><select id="bkList" aria-label="Brand to edit" style="flex:1"></select></div>
@@ -489,6 +524,64 @@ function keepAllUi() {
     : "What should the cull look for? (optional, needs an API key)";
 }
 $("keepAll").onchange = keepAllUi;
+const BA = { before: "", after: "", picking: "before" };
+function baSet(k, id) {
+  BA[k] = id;
+  const it = project.items.find(i => i.id === id), img = $(k === "before" ? "baSlotB" : "baSlotA").querySelector("img");
+  if (it) { img.src = thumbURL(project.folder, it.thumb); img.classList.add("set"); } else img.classList.remove("set");
+}
+function baPicking(k) {
+  BA.picking = k;
+  $("baSlotB").classList.toggle("on", k === "before"); $("baSlotA").classList.toggle("on", k === "after");
+  $("baPickHint").innerHTML = `Picking the <b>${k}</b> shot: click one below.`;
+}
+$("baSlotB").onclick = () => baPicking("before");
+$("baSlotA").onclick = () => baPicking("after");
+$("btnBA").onclick = () => {
+  if (!project) return;
+  const sel = $("baPair"); sel.innerHTML = "";
+  for (const [i, p] of (project.pairs || []).entries()) sel.add(new Option(`${p.subject}: ${p.before} → ${p.after}`, String(i)));
+  sel.add(new Option("Pick my own two shots", "own"));
+  sel.onchange = () => { const p = (project.pairs || [])[+sel.value]; if (p) { baSet("before", p.before); baSet("after", p.after); } };
+  const fr = /[éèàç]|avant|après/i.test(project.cull_prompt || "") || ($("speechLang").value === "fr");
+  if (!$("baLb").dataset.touched) { $("baLb").value = fr ? "AVANT" : "BEFORE"; $("baLa").value = fr ? "APRÈS" : "AFTER"; }
+  const g = $("baGrid"); g.innerHTML = "";
+  for (const it of project.items.filter(i => !i.speech && i.keep)) {
+    const d = document.createElement("div"); d.className = "tile keep"; d.title = (it.tag || it.name);
+    const img = document.createElement("img"); img.loading = "lazy"; img.src = thumbURL(project.folder, it.thumb); d.appendChild(img);
+    d.insertAdjacentHTML("beforeend", `<span class="id">${it.id}</span>` + (it.kind === "video" ? `<span class="vid">VIDEO</span>` : ""));
+    d.onclick = () => { baSet(BA.picking, it.id); sel.value = "own"; baPicking(BA.picking === "before" ? "after" : "before"); };
+    g.appendChild(d);
+  }
+  baSet("before", ""); baSet("after", ""); baPicking("before");
+  if ((project.pairs || []).length) { sel.value = "0"; sel.onchange(); }
+  $("baVideo").hidden = true; $("baOpen").hidden = true; $("baStatus").textContent = ""; showErr("errBA", "");
+  $("baDlg").showModal();
+};
+$("baLb").oninput = $("baLa").oninput = () => { $("baLb").dataset.touched = "1"; };
+$("baClose").onclick = () => { $("baVideo").pause(); $("baDlg").close(); };
+$("baOpen").onclick = () => api("/api/beforeafter/open", {}).catch(e => showErr("errBA", e.message));
+$("baGo").onclick = async () => {
+  showErr("errBA", "");
+  const outputs = [["baSlider", "slider"], ["baSplit", "split"], ["baCarousel", "carousel"]].filter(([id]) => $(id).checked).map(x => x[1]);
+  try {
+    await api("/api/beforeafter", { folder: project.folder, before: BA.before, after: BA.after, aspect: $("baAspect").value,
+      label_before: $("baLb").value, label_after: $("baLa").value, align: $("baAlign").checked, outputs,
+      name: $("projName").value.trim() });
+  } catch (e) { showErr("errBA", e.message); return; }
+  $("baGo").disabled = true;
+  const t = setInterval(async () => {
+    let j; try { j = await api("/api/job"); } catch (e) { return; }
+    $("baStatus").textContent = (j.message || "Working…") + " " + Math.round(j.progress * 100) + "%";
+    if (!j.done) return;
+    clearInterval(t); $("baGo").disabled = false;
+    if (j.error) { $("baStatus").textContent = ""; showErr("errBA", j.error); return; }
+    const r = j.result;
+    $("baStatus").textContent = "Saved in " + r.out_dir + (r.aligned ? " · the two shots were lined up automatically" : $("baAlign").checked ? " · could not line them up (too different), used as they are" : "");
+    $("baOpen").hidden = false;
+    if (r.files.slider) { const v = $("baVideo"); v.src = "/media?path=" + encodeURIComponent(r.files.slider) + "&t=" + Date.now(); v.hidden = false; v.play().catch(() => {}); }
+  }, 500);
+};
 $("storyOrder").onchange = () => { $("script").hidden = $("storyOrder").value !== "script"; };
 $("btnCull").onclick = async () => {
   showErr("err1", "");

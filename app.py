@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -954,6 +955,60 @@ def media():
     if not p.exists() or str(p.resolve()) not in MEDIA_OK:
         abort(404)
     return send_file(p, conditional=True)
+
+
+BA_LAST: dict = {}
+
+
+@app.post("/api/beforeafter")
+def api_beforeafter():
+    """Export a before/after pair as a swipe video, a split image and a 2-photo carousel."""
+    from wanncuts import beforeafter
+    data = request.get_json(force=True) or {}
+    project = cull.load_project(str(data.get("folder", "")))
+    if not project:
+        return jsonify({"error": "Analyze a folder first."}), 400
+    by_id = {i["id"]: i for i in project["items"]}
+    b, a = by_id.get(str(data.get("before"))), by_id.get(str(data.get("after")))
+    if not b or not a or b is a:
+        return jsonify({"error": "Pick two different shots: one before, one after."}), 400
+    aspect = data.get("aspect") if data.get("aspect") in beforeafter.SIZES else "4:5"
+    labels = (str(data.get("label_before") or "")[:14], str(data.get("label_after") or "")[:14])
+    outputs = tuple(o for o in (data.get("outputs") or []) if o in ("slider", "split", "carousel")) or ("slider",)
+    name = session.safe_name(str(data.get("name") or ""), Path(project["folder"]).name)
+
+    def work():
+        root = session.output_root(project["folder"]) / f"{name}_avant-apres"
+        root.mkdir(parents=True, exist_ok=True)
+        n = 1 + max([int(m.group(1)) for p in root.iterdir() if (m := re.match(r".*_BA(\d+)_", p.name))], default=0)
+        res = beforeafter.export(b, a, root, f"{name}_BA{n}", aspect, labels, bool(data.get("align", True)),
+                                 outputs, _progress)
+        for f in res["files"].values():
+            MEDIA_OK.add(str(Path(f).resolve()))
+        BA_LAST["dir"] = str(root)
+        return res
+
+    if not start_job("beforeafter", work):
+        return _busy()
+    return jsonify({"ok": True})
+
+
+@app.post("/api/beforeafter/open")
+def api_beforeafter_open():
+    d = BA_LAST.get("dir")
+    if not d or not Path(d).exists():
+        abort(404)
+    _open_folder(d)
+    return jsonify({"ok": True})
+
+
+def _open_folder(out: str) -> None:
+    if sys.platform == "win32":
+        os.startfile(out)  # noqa: S606 - opens the folder in Explorer
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", out])
+    else:
+        subprocess.Popen(["xdg-open", out])
 
 
 @app.post("/api/open")
