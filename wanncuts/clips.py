@@ -66,3 +66,89 @@ def clean_picks(picks: list[dict], words: list[dict], duration: float, lo: float
     if limit:
         kept = kept[:limit]
     return sorted(kept, key=lambda c: c["start"])
+
+
+# ---- finding clips ----
+PICK_TOOL = {
+    "name": "pick_clips",
+    "description": "Return the moments of the video that make the best clips under the campaign rules.",
+    "input_schema": {"type": "object", "properties": {"clips": {"type": "array", "items": {
+        "type": "object",
+        "properties": {
+            "start": {"type": "number", "description": "Start in seconds, at the start of a spoken phrase."},
+            "end": {"type": "number", "description": "End in seconds, at the end of a spoken phrase."},
+            "title": {"type": "string", "description": "Short title, max 8 words."},
+            "reason": {"type": "string", "description": "One sentence: why this moment works as a clip."},
+            "rules_check": {"type": "string", "description": "Which campaign rules this clip meets, in a short line."},
+            "score": {"type": "number", "description": "1 to 10, how strong the clip is."}},
+        "required": ["start", "end", "title", "reason", "score"]}}}, "required": ["clips"]},
+}
+
+SYSTEM = """You pick clips for short-form platforms (TikTok, Reels, Shorts) from the timed transcript of a long video.
+Each clip must be a self-contained moment that makes sense without the rest of the video: a clear hook in the first
+seconds, one idea, and a natural ending. Start and end on the boundaries of spoken phrases, never mid-sentence.
+Obey every campaign rule you are given; skip a moment rather than break a rule. Clips must not overlap.
+Call pick_clips exactly once."""
+
+
+def fetch_video(src: str, progress) -> str:
+    """A local file path as-is, or a link downloaded with yt-dlp (best effort)."""
+    from pathlib import Path
+    src = (src or "").strip().strip('"')
+    if src and Path(src).is_file():
+        return src
+    if not re.match(r"^https?://", src, re.I):
+        raise ValueError("Choose a video file, or paste a link. If a link fails, save the video and pick the file.")
+    from . import config
+    try:
+        import yt_dlp  # type: ignore
+    except Exception as e:  # pragma: no cover
+        raise ValueError("Link download needs yt-dlp. You can also save the video yourself and pick the file.") from e
+    dest = config.WORK_DIR / "downloads"
+    dest.mkdir(parents=True, exist_ok=True)
+    progress("Downloading the video", 0.02)
+    opts = {"outtmpl": str(dest / "%(title).60s_%(id)s.%(ext)s"), "format": "mp4/best", "quiet": True,
+            "noplaylist": True, "restrictfilenames": True, "ffmpeg_location": config.ffmpeg_exe()}
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(src, download=True)
+            return str(Path(ydl.prepare_filename(info)))
+    except Exception as e:
+        raise ValueError("Could not download that link (the site may block downloads or need a login). "
+                         "Please save the video to your PC and choose the file instead.") from e
+
+
+def _stamp(t: float) -> str:
+    return f"{int(t) // 60:02d}:{t % 60:04.1f}"
+
+
+def find_clips(video: str, rules: str, count: int | None, language: str, feedback: str, api_key: str,
+               model: str, progress) -> dict:
+    """Transcribe the video, ask Claude for clips that fit the rules, snap them to word boundaries."""
+    from pathlib import Path
+    from . import planner, speech, subtitles
+    if not api_key:
+        raise ValueError("Clips needs your Claude API key. Add it in Settings (top right).")
+    if not Path(video).is_file():
+        raise ValueError("The video was not found: " + str(video))
+    tr = subtitles.transcribe(video, language, "tiktok", "better", lambda m, f: progress(m, 0.6 * f))
+    words, duration = tr["words"], float(tr["duration"])
+    lo, hi = parse_length_limits(rules)
+    lines = "\n".join(f"[{_stamp(p['start'])}] ({p['start']:.1f}-{p['end']:.1f}s) {p['text']}"
+                      for p in speech.phrases(words))
+    ask = (f"CAMPAIGN RULES (follow every one):\n{rules.strip() or '(none given)'}\n\n"
+           f"Clip length: between {lo:g} and {hi:g} seconds.\n"
+           f"How many: {count if count else 'every strong moment you find, best first, up to 15'}.\n"
+           + (f"The user asks for this change in the picks: {feedback.strip()}\n" if (feedback or "").strip() else "")
+           + f"\nTIMED TRANSCRIPT (video is {duration:.0f}s long):\n{lines}")
+    progress("Choosing the clips with Claude", 0.65)
+    out = planner.call_claude(api_key, model, [{"type": "text", "text": ask}], tool=PICK_TOOL, system=SYSTEM)
+    picks = clean_picks(out.get("clips") or [], words, duration, lo, hi, count)
+    if not picks:
+        raise ValueError("No clips matched the rules and the length limits. Try different rules or another video.")
+    for k, c in enumerate(picks, 1):
+        c.update(id=f"C{k:02d}", keep=True, title=str(c.get("title") or f"Clip {k}"),
+                 reason=str(c.get("reason") or ""), rules_check=str(c.get("rules_check") or ""))
+    progress(f"Found {len(picks)} clips", 1.0)
+    return {"video": video, "duration": duration, "language": language, "rules": rules, "words": words,
+            "clips": picks}

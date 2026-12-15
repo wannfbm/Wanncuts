@@ -61,3 +61,82 @@ def test_sorted_by_start_and_limit():
     assert [c["start"] for c in out] == sorted(c["start"] for c in out)
     out2 = clips.clean_picks(picks, WORDS, 100.0, 15, 60, 1)
     assert len(out2) == 1 and out2[0]["score"] == 9
+
+
+# ---- Task 2: find clips ----
+import pytest  # noqa: E402
+
+
+def _tr(*a, **k):
+    return {"words": WORDS, "duration": 100.0, "language": "fr"}
+
+
+def _patch(monkeypatch, picks=None, tr=_tr):
+    from wanncuts import planner, subtitles
+    calls = []
+
+    def fake_claude(key, model, content, tool=None, system=None):
+        calls.append(content)
+        return {"clips": picks if picks is not None else []}
+    monkeypatch.setattr(planner, "call_claude", fake_claude)
+    monkeypatch.setattr(subtitles, "transcribe", tr)
+    return calls
+
+
+def test_find_clips_snaps_and_numbers(monkeypatch, tmp_path):
+    v = tmp_path / "a.mp4"
+    v.write_bytes(b"x")
+    picks = [{"start": 10.2, "end": 40.1, "title": "A", "reason": "r", "rules_check": "ok", "score": 7},
+             {"start": 50, "end": 80, "title": "B", "reason": "r", "rules_check": "ok", "score": 9}]
+    _patch(monkeypatch, picks)
+    r = clips.find_clips(str(v), "Clips 15-60 seconds", None, "fr", "", "key", "m", lambda m, f: None)
+    assert [c["id"] for c in r["clips"]] == ["C01", "C02"]
+    assert r["clips"][0]["start"] == 10.0 and r["clips"][0]["keep"] is True
+    assert r["duration"] == 100.0 and r["words"] == WORDS
+
+
+def test_find_clips_no_speech_skips_claude(monkeypatch, tmp_path):
+    v = tmp_path / "a.mp4"
+    v.write_bytes(b"x")
+
+    def boom(*a, **k):
+        raise ValueError("No speech was found in this video.")
+    calls = _patch(monkeypatch, [], boom)
+    with pytest.raises(ValueError, match="No speech"):
+        clips.find_clips(str(v), "", None, "fr", "", "key", "m", lambda m, f: None)
+    assert calls == []
+
+
+def test_find_clips_requires_key(tmp_path):
+    v = tmp_path / "a.mp4"
+    v.write_bytes(b"x")
+    with pytest.raises(ValueError, match="API key"):
+        clips.find_clips(str(v), "", None, "fr", "", "", "m", lambda m, f: None)
+
+
+def test_find_clips_empty_rules_and_none_found(monkeypatch, tmp_path):
+    v = tmp_path / "a.mp4"
+    v.write_bytes(b"x")
+    _patch(monkeypatch, [])
+    with pytest.raises(ValueError, match="No clips"):
+        clips.find_clips(str(v), "", None, "fr", "", "key", "m", lambda m, f: None)
+
+
+def test_find_clips_prompt_carries_rules_and_feedback(monkeypatch, tmp_path):
+    v = tmp_path / "a.mp4"
+    v.write_bytes(b"x")
+    calls = _patch(monkeypatch, [{"start": 10, "end": 40, "title": "A", "score": 1}])
+    clips.find_clips(str(v), "NO SWEARING", 3, "fr", "more funny", "key", "m", lambda m, f: None)
+    text = calls[0][0]["text"]
+    assert "NO SWEARING" in text and "more funny" in text and "3" in text
+
+
+def test_fetch_video_existing_file(tmp_path):
+    v = tmp_path / "a.mp4"
+    v.write_bytes(b"x")
+    assert clips.fetch_video(str(v), lambda m, f: None) == str(v)
+
+
+def test_fetch_video_bad_input():
+    with pytest.raises(ValueError, match="save the video"):
+        clips.fetch_video("not a file or link", lambda m, f: None)
