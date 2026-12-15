@@ -10,6 +10,8 @@ if /i not "%~1"=="--run" (
 )
 cd /d "%~2"
 title WannCuts update
+set "LOG=%CD%\update.log"
+echo [%date% %time%] update started in %CD% >>"%LOG%"
 echo.
 echo  Updating WannCuts in %CD%
 echo.
@@ -35,26 +37,32 @@ if not exist ".git" (
 )
 git remote set-url origin "%REPO%"
 echo  Downloading the latest version...
-git fetch origin main
+git fetch origin main >>"%LOG%" 2>&1
 if errorlevel 1 goto :fail
-git reset -q --hard origin/main
+git reset --hard origin/main >>"%LOG%" 2>&1
 if errorlevel 1 goto :fail
 git branch -q -M main >nul 2>&1
 git branch -q --set-upstream-to=origin/main main >nul 2>&1
 if exist ".venv\Scripts\python.exe" (
   echo  Updating components...
-  ".venv\Scripts\python.exe" -m pip install -q -r requirements.txt
+  ".venv\Scripts\python.exe" -m pip install -q -r requirements.txt >>"%LOG%" 2>&1
 )
 for /f %%h in ('git rev-parse --short HEAD') do set "HEAD=%%h"
+echo [%date% %time%] updated to %HEAD% >>"%LOG%"
 echo.
 echo  WannCuts is up to date (version %HEAD%). Starting it...
 echo.
+timeout /t 4 >nul
 if exist "%CD%\WannCuts.vbs" (start "" wscript "%CD%\WannCuts.vbs") else (start "" "%CD%\run.bat")
 exit /b 0
 
 :fail
+echo [%date% %time%] update FAILED >>"%LOG%"
 echo.
-echo  The update did not work. If GitHub asked you to log in, log in and run update.bat again.
-echo  Your files were not changed.
+echo  The update did not work. What happened is saved in update.log in this folder.
+echo  Last lines:
+powershell -NoProfile -Command "Get-Content -Tail 8 -LiteralPath '%LOG%'"
+echo.
+echo  If GitHub asked you to log in, log in and run update.bat again.
 pause
 exit /b 1
