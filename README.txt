@@ -42,6 +42,20 @@ The first use downloads the speech model (about 0.5 GB, or 1.5 GB for
 Edits made here are silent unless you set "Sound of the video clips" to
 "Keep original sound" (real-time shots keep their sound) or add music.
 
+Clips (a section of its own)
+----------------------------
+Click "Clips" at the top right (next to Settings); "Editing" takes you back.
+Pick a long video (a file, or a link: YouTube works best, TikTok and Instagram
+often block downloads) and paste the campaign rules. "Find clips" listens to the
+video on your PC, then sends only the text of what was said and your rules to
+Claude (needs the API key), which picks the moments that fit: each one starts and
+ends on a full phrase and shows why it was picked and which rules it meets.
+Tick the ones you want, preview them, then "Cut the ticked clips": each is cropped
+to 9:16 around the speaker, with TikTok-style subtitles, saved to
+<video folder>\WannCuts_output\<video name>_clips\ with a clips.csv.
+"Pick again" takes a change ("more funny moments") without listening again.
+Clip length comes from the rules ("20-45 seconds"); without it, 15 to 60 seconds.
+
 Output
 ------
 Each edit is saved in <your folder>\WannCuts_output\<date_time>\
