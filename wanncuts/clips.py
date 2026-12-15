@@ -8,6 +8,7 @@ import bisect
 import re
 
 DEFAULT_MIN, DEFAULT_MAX = 15.0, 60.0
+MAX_CLIPS = 30
 
 
 def parse_length_limits(rules: str) -> tuple[float, float]:
@@ -85,8 +86,12 @@ PICK_TOOL = {
 }
 
 SYSTEM = """You pick clips for short-form platforms (TikTok, Reels, Shorts) from the timed transcript of a long video.
-Each clip must be a self-contained moment that makes sense without the rest of the video: a clear hook in the first
-seconds, one idea, and a natural ending. Start and end on the boundaries of spoken phrases, never mid-sentence.
+Your job is to find the moments most likely to go viral. Look for: a hook in the first 2 seconds that stops the scroll
+(a bold claim, a surprise, a question, a conflict), strong emotion or humor, a controversial or counter-intuitive
+opinion, a story with a payoff, a quotable line, and a moment people would share or argue about in the comments.
+Rank by that potential and give each clip a score from 1 to 10 for how likely it is to spread, and be strict with it.
+Each clip must be self-contained and make sense without the rest of the video, with one idea and a natural ending.
+Start and end on the boundaries of spoken phrases, never mid-sentence.
 Obey every campaign rule you are given; skip a moment rather than break a rule. Clips must not overlap.
 Call pick_clips exactly once."""
 
@@ -137,11 +142,12 @@ def find_clips(video: str, rules: str, count: int | None, language: str, feedbac
         tr = subtitles.transcribe(video, language, "tiktok", "better", lambda m, f: progress(m, 0.6 * f))
     words, duration = tr["words"], float(tr["duration"])
     lo, hi = parse_length_limits(rules)
+    count = min(int(count), MAX_CLIPS) if count else None
     lines = "\n".join(f"[{_stamp(p['start'])}] ({p['start']:.1f}-{p['end']:.1f}s) {p['text']}"
                       for p in speech.phrases(words))
     ask = (f"CAMPAIGN RULES (follow every one):\n{rules.strip() or '(none given)'}\n\n"
            f"Clip length: between {lo:g} and {hi:g} seconds.\n"
-           f"How many: {count if count else 'every strong moment you find, best first, up to 15'}.\n"
+           f"How many: {count if count else 'every strong moment you find, best first, up to 15'} (the most viral ones).\n"
            + (f"The user asks for this change in the picks: {feedback.strip()}\n" if (feedback or "").strip() else "")
            + f"\nTIMED TRANSCRIPT (video is {duration:.0f}s long):\n{lines}")
     progress("Choosing the clips with Claude", 0.65)

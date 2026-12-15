@@ -218,3 +218,15 @@ def test_find_clips_reuses_prior_transcript(monkeypatch, tmp_path):
     r = clips.find_clips(str(v), "", None, "fr", "more funny", "key", "m", lambda m, f: None,
                          prior={"words": WORDS, "duration": 100.0})
     assert len(r["clips"]) == 1
+
+
+def test_count_is_capped(monkeypatch, tmp_path):
+    v = tmp_path / "a.mp4"
+    v.write_bytes(b"x")
+    calls = _patch(monkeypatch, [{"start": 10, "end": 40, "title": "A", "score": 1}])
+    clips.find_clips(str(v), "", 500, "fr", "", "key", "m", lambda m, f: None)
+    assert f"How many: {clips.MAX_CLIPS}" in calls[0][0]["text"]
+
+
+def test_prompt_asks_for_viral_picks():
+    assert "viral" in clips.SYSTEM.lower()
