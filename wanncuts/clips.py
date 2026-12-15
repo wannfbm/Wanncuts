@@ -123,7 +123,7 @@ def _stamp(t: float) -> str:
 
 
 def find_clips(video: str, rules: str, count: int | None, language: str, feedback: str, api_key: str,
-               model: str, progress) -> dict:
+               model: str, progress, prior: dict | None = None) -> dict:
     """Transcribe the video, ask Claude for clips that fit the rules, snap them to word boundaries."""
     from pathlib import Path
     from . import planner, speech, subtitles
@@ -131,7 +131,10 @@ def find_clips(video: str, rules: str, count: int | None, language: str, feedbac
         raise ValueError("Clips needs your Claude API key. Add it in Settings (top right).")
     if not Path(video).is_file():
         raise ValueError("The video was not found: " + str(video))
-    tr = subtitles.transcribe(video, language, "tiktok", "better", lambda m, f: progress(m, 0.6 * f))
+    if prior and prior.get("words"):    # re-pick: the video was already transcribed
+        tr = {"words": prior["words"], "duration": prior["duration"]}
+    else:
+        tr = subtitles.transcribe(video, language, "tiktok", "better", lambda m, f: progress(m, 0.6 * f))
     words, duration = tr["words"], float(tr["duration"])
     lo, hi = parse_length_limits(rules)
     lines = "\n".join(f"[{_stamp(p['start'])}] ({p['start']:.1f}-{p['end']:.1f}s) {p['text']}"

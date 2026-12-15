@@ -622,6 +622,89 @@ def api_subs_run():
     return jsonify({"ok": True})
 
 
+# ---- clips: a separate section, picks moments that fit a campaign's rules ----
+CLIPS: dict = {"result": None, "cut": None}
+
+
+def _clips_view() -> dict:
+    r, cut = CLIPS["result"], CLIPS["cut"]
+    if not r:
+        return {"empty": True}
+    return {"video": r["video"], "duration": r["duration"], "rules": r.get("rules", ""),
+            "clips": r["clips"], "cut": cut}
+
+
+def _run_clips_find(video: str, rules: str, count: int | None, lang: str, feedback: str, prior: dict | None) -> dict:
+    from wanncuts import clips
+    cfg = config.load_config()
+    path = clips.fetch_video(video, _progress)
+    r = clips.find_clips(path, rules, count, lang, feedback, cfg.get("api_key", ""), cfg.get("model"),
+                         _progress, prior=prior)
+    CLIPS.update(result=r, cut=None)
+    MEDIA_OK.add(str(Path(path).resolve()))
+    return _clips_view()
+
+
+@app.post("/api/clips/find")
+def api_clips_find():
+    from wanncuts import clips
+    data = request.get_json(force=True) or {}
+    prior = CLIPS["result"] if data.get("repick") else None
+    if data.get("repick") and not prior:
+        return jsonify({"error": "Find clips first, then ask for a change."}), 400
+    video = prior["video"] if prior else str(data.get("video") or "").strip().strip('"')
+    if not video:
+        return jsonify({"error": "Choose the video first (a file, or a link)."}), 400
+    if not config.load_config().get("api_key"):
+        return jsonify({"error": "Clips needs your Claude API key. Add it in Settings (top right)."}), 400
+    try:
+        count = int(data.get("count") or 0) or None
+    except (TypeError, ValueError):
+        count = None
+    lang = str(data.get("language") or "fr")
+    rules, feedback = str(data.get("rules") or ""), str(data.get("feedback") or "")
+    if not start_job("clips", lambda: _run_clips_find(video, rules, count, lang, feedback, prior)):
+        return _busy()
+    return jsonify({"ok": True})
+
+
+def _run_clips_cut(keep: list[str], vertical: bool, subs: bool) -> dict:
+    from wanncuts import clips
+    out = clips.cut_clips(CLIPS["result"], keep, vertical, subs, _progress)
+    for f in out["files"]:
+        MEDIA_OK.add(str(Path(f).resolve()))
+    CLIPS["cut"] = out
+    return _clips_view()
+
+
+@app.post("/api/clips/cut")
+def api_clips_cut():
+    data = request.get_json(force=True) or {}
+    if not CLIPS["result"]:
+        return jsonify({"error": "Find clips first."}), 400
+    keep = [str(x) for x in (data.get("keep") or [])]
+    if not keep:
+        return jsonify({"error": "Tick at least one clip to cut."}), 400
+    if not start_job("clips-cut", lambda: _run_clips_cut(keep, bool(data.get("vertical", True)),
+                                                         bool(data.get("subtitles", True)))):
+        return _busy()
+    return jsonify({"ok": True})
+
+
+@app.get("/api/clips/state")
+def api_clips_state():
+    return jsonify(_clips_view())
+
+
+@app.post("/api/clips/open")
+def api_clips_open():
+    cut = CLIPS["cut"]
+    if not cut or not Path(cut["out_dir"]).exists():
+        abort(404)
+    _open_folder(cut["out_dir"])
+    return jsonify({"ok": True})
+
+
 # ---- updates from GitHub ----
 def _git(*args, timeout: int = 30) -> subprocess.CompletedProcess:
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")

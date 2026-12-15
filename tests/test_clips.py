@@ -206,3 +206,15 @@ def test_cut_clips_nothing_selected(monkeypatch, tmp_path):
     _fake_cut_env(monkeypatch, tmp_path)
     with pytest.raises(ValueError, match="Tick at least one"):
         clips.cut_clips(_result(tmp_path), [], True, True, lambda m, f: None)
+
+
+def test_find_clips_reuses_prior_transcript(monkeypatch, tmp_path):
+    v = tmp_path / "a.mp4"
+    v.write_bytes(b"x")
+
+    def boom(*a, **k):
+        raise AssertionError("must not transcribe again")
+    _patch(monkeypatch, [{"start": 10, "end": 40, "title": "A", "score": 1}], boom)
+    r = clips.find_clips(str(v), "", None, "fr", "more funny", "key", "m", lambda m, f: None,
+                         prior={"words": WORDS, "duration": 100.0})
+    assert len(r["clips"]) == 1
