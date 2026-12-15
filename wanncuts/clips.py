@@ -152,3 +152,78 @@ def find_clips(video: str, rules: str, count: int | None, language: str, feedbac
     progress(f"Found {len(picks)} clips", 1.0)
     return {"video": video, "duration": duration, "language": language, "rules": rules, "words": words,
             "clips": picks}
+
+
+# ---- cutting clips ----
+OUT_W, OUT_H = 1080, 1920
+
+
+def _crop_filter(w: int, h: int, cx: float, cy: float) -> str:
+    """Crop to 9:16 around the subject, then scale to 1080x1920."""
+    target = OUT_W / OUT_H
+    if w / h > target:
+        cw, ch = int(h * target) // 2 * 2, h // 2 * 2
+        x = int(min(max(cx * w - cw / 2, 0), w - cw))
+        y = 0
+    else:
+        cw, ch = w // 2 * 2, int(w / target) // 2 * 2
+        x = 0
+        y = int(min(max(cy * h - ch / 2, 0), h - ch))
+    return f"crop={cw}:{ch}:{x}:{y},scale={OUT_W}:{OUT_H},setsar=1"
+
+
+def cut_clips(result: dict, keep_ids: list[str], vertical: bool, subtitles_on: bool, progress) -> dict:
+    """Cut the ticked clips: 9:16 crop around the subject, subtitles burned in, plus a clips.csv."""
+    import csv
+    from pathlib import Path
+    from . import config, focus, session, subtitles
+    chosen = [c for c in result["clips"] if c["id"] in set(keep_ids)]
+    if not chosen:
+        raise ValueError("Tick at least one clip to cut.")
+    src = Path(result["video"])
+    info = config.probe(src)
+    w, h = info["width"], info["height"]
+    if abs(info.get("rotation", 0)) in (90, 270):
+        w, h = h, w
+    stem = session.safe_name(src.stem, "clips")
+    out_dir = session.output_root(src.parent) / f"{stem}_clips"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    words = result.get("words") or []
+    files = []
+    for k, c in enumerate(chosen):
+        base = k / len(chosen)
+        step = 1 / len(chosen)
+        progress(f"Cutting {c['id']} ({k + 1}/{len(chosen)})", base)
+        final = out_dir / f"{stem}_{c['id']}.mp4"
+        tmp = out_dir / f"_tmp_{c['id']}.mp4"
+        vf = "setsar=1"
+        ow, oh = w, h
+        if vertical:
+            try:
+                cx, cy = focus.interest_center(focus._video_frames(str(src), c["start"], c["end"] - c["start"]))
+            except Exception:
+                cx, cy = 0.5, 0.5
+            vf, ow, oh = _crop_filter(w, h, cx, cy), OUT_W, OUT_H
+        args = ["-ss", f"{c['start']:.3f}", "-to", f"{c['end']:.3f}", "-i", str(src), "-vf", vf,
+                *config.video_enc(ow, oh), "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+                str(tmp if subtitles_on else final)]
+        config.run_ffmpeg_checked(args, what=f"Cutting {c['id']}", timeout=3600)
+        inside = [{"t0": x["t0"] - c["start"], "t1": x["t1"] - c["start"], "text": x["text"]}
+                  for x in words if x["t0"] >= c["start"] - 0.01 and x["t1"] <= c["end"] + 0.05]
+        cues = subtitles.build_cues(inside, "tiktok") if (subtitles_on and inside) else []
+        if subtitles_on and cues:
+            res = subtitles.burn(str(tmp), cues, "tiktok", lambda m, f: progress(m, base + step * (0.5 + 0.5 * f)),
+                                 out_dir=out_dir, out_name=final.stem)
+            Path(res["srt"]).unlink(missing_ok=True)
+            tmp.unlink(missing_ok=True)
+        elif subtitles_on:
+            tmp.replace(final)
+        files.append(str(final))
+    csv_path = out_dir / "clips.csv"
+    with open(csv_path, "w", newline="", encoding="utf-8-sig") as f:
+        wr = csv.writer(f)
+        wr.writerow(["title", "start", "end", "reason"])
+        for c in chosen:
+            wr.writerow([c["title"], c["start"], c["end"], c.get("reason", "")])
+    progress("Done", 1.0)
+    return {"out_dir": str(out_dir), "files": files, "csv": str(csv_path)}

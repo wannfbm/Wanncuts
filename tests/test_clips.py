@@ -140,3 +140,69 @@ def test_fetch_video_existing_file(tmp_path):
 def test_fetch_video_bad_input():
     with pytest.raises(ValueError, match="save the video"):
         clips.fetch_video("not a file or link", lambda m, f: None)
+
+
+# ---- Task 3: cut clips ----
+def _fake_cut_env(monkeypatch, tmp_path):
+    from wanncuts import config, focus, subtitles
+    made = []
+
+    def fake_ff(args, what="ffmpeg", timeout=None, cwd=None):
+        out = Path(args[-1])
+        out.write_bytes(b"v")
+        made.append([str(a) for a in args])
+    monkeypatch.setattr(config, "run_ffmpeg_checked", fake_ff)
+    monkeypatch.setattr(config, "probe", lambda p: {"width": 1920, "height": 1080, "rotation": 0,
+                                                     "duration": 100.0, "has_audio": True})
+    monkeypatch.setattr(config, "video_enc", lambda w, h: ["-c:v", "libx264"])
+    monkeypatch.setattr(focus, "_video_frames", lambda *a, **k: [])
+    monkeypatch.setattr(focus, "interest_center", lambda frames: (0.25, 0.5))
+    burned = []
+
+    def fake_burn(video, cues, style, progress, out_dir=None, out_name=None):
+        out = Path(out_dir) / (out_name + ".mp4")
+        out.write_bytes(b"s")
+        srt = Path(out_dir) / (out_name + ".srt")
+        srt.write_text("x")
+        burned.append((video, cues))
+        return {"video": str(out), "srt": str(srt), "out_dir": str(out_dir)}
+    monkeypatch.setattr(subtitles, "burn", fake_burn)
+    return made, burned
+
+
+def _result(tmp_path):
+    v = tmp_path / "talk.mp4"
+    v.write_bytes(b"x")
+    return {"video": str(v), "duration": 100.0, "words": WORDS, "clips": [
+        {"id": "C01", "start": 10.0, "end": 40.4, "title": "First, one", "reason": "r"},
+        {"id": "C02", "start": 50.0, "end": 80.4, "title": "Second", "reason": "r"}]}
+
+
+def test_cut_clips_writes_files_and_csv(monkeypatch, tmp_path):
+    made, burned = _fake_cut_env(monkeypatch, tmp_path)
+    out = clips.cut_clips(_result(tmp_path), ["C02"], True, True, lambda m, f: None)
+    names = [Path(f).name for f in out["files"]]
+    assert names == ["talk_C02.mp4"] and Path(out["files"][0]).exists()
+    rows = Path(out["csv"]).read_text(encoding="utf-8-sig").splitlines()
+    assert rows[0] == "title,start,end,reason" and len(rows) == 2 and rows[1].startswith("Second,")
+    assert not list(Path(out["out_dir"]).glob("_tmp*")) and not list(Path(out["out_dir"]).glob("*.srt"))
+
+
+def test_cut_clips_vertical_crop_follows_subject(monkeypatch, tmp_path):
+    made, burned = _fake_cut_env(monkeypatch, tmp_path)
+    clips.cut_clips(_result(tmp_path), ["C01"], True, False, lambda m, f: None)
+    vf = made[0][made[0].index("-vf") + 1]
+    assert "crop=606:1080:" in vf and "scale=1080:1920" in vf
+
+
+def test_cut_clips_subtitle_times_shifted(monkeypatch, tmp_path):
+    made, burned = _fake_cut_env(monkeypatch, tmp_path)
+    clips.cut_clips(_result(tmp_path), ["C01"], False, True, lambda m, f: None)
+    cues = burned[0][1]
+    assert cues and cues[0]["start"] < 1.0 and cues[-1]["start"] < 30.4 and cues[-1]["end"] <= 30.4 + 0.3
+
+
+def test_cut_clips_nothing_selected(monkeypatch, tmp_path):
+    _fake_cut_env(monkeypatch, tmp_path)
+    with pytest.raises(ValueError, match="Tick at least one"):
+        clips.cut_clips(_result(tmp_path), [], True, True, lambda m, f: None)
