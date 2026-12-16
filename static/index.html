@@ -399,6 +399,7 @@
         <select id="clipLang"><option value="fr">Français</option><option value="en">English</option><option value="auto">Detect automatically</option></select></div>
     </div>
     <label class="chk" style="margin-top:0"><input type="checkbox" id="clipVertical" checked> Vertical 9:16, cropped around the speaker</label>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><div class="field" style="flex:1;min-width:150px"><label for="clipTitle">Name title card (optional)</label><input type="text" id="clipTitle" placeholder="Name on every clip" maxlength="60"></div><div class="field" style="flex:1;min-width:150px"><label for="clipTitle2">Second line (optional)</label><input type="text" id="clipTitle2" placeholder="e.g. Royalty Fitness" maxlength="80"></div></div>
     <label class="chk"><input type="checkbox" id="clipSubs" checked> Burn in subtitles</label>
     <div class="field"><label for="clipStyle">Subtitle style</label><select id="clipStyle"><option value="tiktok">TikTok: big, a few words at a time</option><option value="buildup">Build-up: small words that pile up, then clear</option></select></div>
     <div style="margin-top:16px"><button class="primary" id="btnClipFind">Find clips</button></div>
@@ -435,6 +436,12 @@
           <p class="notes" id="notes"></p>
           <div class="meta" id="meta"></div>
           <div class="error" id="warn" hidden></div>
+        </div>
+        <div class="field" id="titleBox">
+          <label>Name title card <span class="sub">(slides in at the start, then fades)</span></label>
+          <div class="row" style="gap:6px;flex-wrap:wrap"><input type="text" id="tcName" placeholder="Name, e.g. Liam Dougan" maxlength="60" style="flex:1;min-width:140px"><input type="text" id="tcSub" placeholder="Second line (optional)" maxlength="80" style="flex:1;min-width:140px"></div>
+          <div class="row" style="gap:8px;margin-top:6px"><button type="button" id="btnTitle">Add the title card</button><span class="sub" id="tcNote"></span></div>
+          <div class="error" id="errTitle" hidden></div>
         </div>
         <div>
           <div id="modWrap">
@@ -1498,6 +1505,16 @@ function runJob(path, body, errId, after) {
   return api(path, body).then(() => watchJob(r => { if (after) after(); showVersion(r); }, errId)).catch(e => showErr(errId, e.message));
 }
 const projName = () => $("projName").value.trim();
+$("btnTitle").onclick = () => {
+  const video = ver && ver.video;
+  if (!video) { showErr("errTitle", "Make a video first, then add the title card to it."); return; }
+  showErr("errTitle", ""); $("tcNote").textContent = "";
+  api("/api/titlecard", { video, name: $("tcName").value, sub: $("tcSub").value })
+    .then(() => watchJob(r => {
+      $("player").src = "/media?path=" + encodeURIComponent(r.video) + "&t=" + Date.now(); $("player").play().catch(() => {});
+      $("tcNote").textContent = "Saved as " + r.file + " (the original is untouched)";
+    }, "errTitle")).catch(e => showErr("errTitle", e.message));
+};
 
 $("btnMake").onclick = () => {
   if (!project) { showErr("err2", "Pick a folder and find the best shots first."); return; }
@@ -1597,7 +1614,7 @@ api("/api/session").then(v => showVersion(v, true)).catch(() => {});
 
 // ---- don't lose work on close ----
 let cuesDirty = false;
-const KEEP_FIELDS = ["projName", "cullPrompt", "script", "prompt", "feedback", "finVideo", "finPrompt", "reference", "music", "subVideo", "clipVideo", "clipRules", "clipFeedback", "clipCount"];
+const KEEP_FIELDS = ["tcName", "tcSub", "clipTitle", "clipTitle2", "projName", "cullPrompt", "script", "prompt", "feedback", "finVideo", "finPrompt", "reference", "music", "subVideo", "clipVideo", "clipRules", "clipFeedback", "clipCount"];
 try {
   const saved = JSON.parse(localStorage.getItem("wcFields") || "{}");
   for (const id of KEEP_FIELDS) if (saved[id] && !$(id).value) $(id).value = saved[id];
@@ -1681,7 +1698,7 @@ $("btnClipRepick").onclick = () => {
 $("btnClipCut").onclick = () => {
   const keep = [...document.querySelectorAll("#clipList input[type=checkbox]")].filter(c => c.checked).map(c => c.dataset.id);
   if (!keep.length) { showErr("errClip", "Tick at least one clip to cut."); return; }
-  clipRun("/api/clips/cut", { keep, vertical: $("clipVertical").checked, subtitles: $("clipSubs").checked, style: $("clipStyle").value });
+  clipRun("/api/clips/cut", { keep, vertical: $("clipVertical").checked, subtitles: $("clipSubs").checked, style: $("clipStyle").value, title: $("clipTitle").value, title2: $("clipTitle2").value });
 };
 $("btnClipOpen").onclick = () => api("/api/clips/open", {}).catch(e => showErr("errClip", e.message));
 api("/api/clips/state").then(showClips).catch(() => {});

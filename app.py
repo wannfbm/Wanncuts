@@ -668,9 +668,10 @@ def api_clips_find():
     return jsonify({"ok": True})
 
 
-def _run_clips_cut(keep: list[str], vertical: bool, subs: bool, style: str = "tiktok") -> dict:
+def _run_clips_cut(keep: list[str], vertical: bool, subs: bool, style: str = "tiktok",
+                   title: str = "", title2: str = "") -> dict:
     from wanncuts import clips
-    out = clips.cut_clips(CLIPS["result"], keep, vertical, subs, _progress, style)
+    out = clips.cut_clips(CLIPS["result"], keep, vertical, subs, _progress, style, title, title2)
     for f in out["files"]:
         MEDIA_OK.add(str(Path(f).resolve()))
     CLIPS["cut"] = out
@@ -687,7 +688,30 @@ def api_clips_cut():
         return jsonify({"error": "Tick at least one clip to cut."}), 400
     if not start_job("clips-cut", lambda: _run_clips_cut(keep, bool(data.get("vertical", True)),
                                                          bool(data.get("subtitles", True)),
-                                                         str(data.get("style") or "tiktok"))):
+                                                         str(data.get("style") or "tiktok"),
+                                                         str(data.get("title") or "").strip(),
+                                                         str(data.get("title2") or "").strip())):
+        return _busy()
+    return jsonify({"ok": True})
+
+
+def _run_titlecard(video: str, name: str, sub: str) -> dict:
+    from wanncuts import titlecard
+    out = titlecard.add_title_card(video, name, sub, _progress)
+    MEDIA_OK.add(str(Path(out).resolve()))
+    return {"video": out, "file": Path(out).name, "folder": str(Path(out).parent)}
+
+
+@app.post("/api/titlecard")
+def api_titlecard():
+    data = request.get_json(force=True) or {}
+    video = str(data.get("video") or "")
+    if not video or not Path(video).is_file():
+        return jsonify({"error": "Make a video first, then add the title card to it."}), 400
+    name, sub = str(data.get("name") or "").strip(), str(data.get("sub") or "").strip()
+    if not name:
+        return jsonify({"error": "Type a name for the title card."}), 400
+    if not start_job("titlecard", lambda: _run_titlecard(video, name, sub)):
         return _busy()
     return jsonify({"ok": True})
 

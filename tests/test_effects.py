@@ -99,3 +99,78 @@ def test_gym_look_runs_in_ffmpeg(tmp_path):
     from PIL import Image, ImageStat
     lum = lambda p: sum(ImageStat.Stat(Image.open(p).convert("L")).mean)  # noqa: E731
     assert lum(out) < lum(base)    # darker than the original
+
+
+def _frame(ffmpeg, video, t, out):
+    import subprocess
+    subprocess.run([ffmpeg, "-y", "-ss", str(t), "-i", str(video), "-frames:v", "1", str(out)],
+                   capture_output=True, check=True)
+    return Image.open(out).convert("RGB")
+
+
+def test_title_png_size_and_fit(tmp_path):
+    from wanncuts import titlecard
+    for (w, h) in [(1080, 1920), (1920, 1080)]:
+        p = titlecard.title_png("Liam Dougan", "Royalty Fitness", w, h, tmp_path / f"a{w}.png")
+        im = Image.open(p)
+        assert im.size == (w, h)
+        box = im.getchannel("A").getbbox()
+        assert box and box[0] >= 0 and box[2] <= w * 0.95
+    # long name, accents, no second line: shrinks to fit, still draws
+    p = titlecard.title_png("Jean-Frédéric Beaudoin-Lamontagne Junior", "", 1080, 1920, tmp_path / "b.png")
+    box = Image.open(p).getchannel("A").getbbox()
+    assert box and box[2] <= 1080 * 0.95
+    assert titlecard.title_png("", "", 1080, 1920, tmp_path / "c.png") is None
+
+
+def test_add_title_card_real_ffmpeg(tmp_path):
+    import subprocess
+    from PIL import ImageChops
+    from wanncuts import config, titlecard
+    ff = config.ffmpeg_exe()
+    for audio in (True, False):
+        v = tmp_path / f"v{int(audio)}.mp4"
+        cmd = [ff, "-y", "-f", "lavfi", "-i", "color=c=0x303030:s=360x640:r=30:d=4"]
+        cmd += (["-f", "lavfi", "-i", "sine=d=4", "-shortest"] if audio else [])
+        subprocess.run(cmd + ["-pix_fmt", "yuv420p", str(v)], capture_output=True, check=True)
+        out = titlecard.add_title_card(str(v), "Liam Dougan", "Royalty Fitness", lambda m, f: None)
+        assert Path(out).name == f"v{int(audio)}_titled.mp4" and Path(out).exists()
+        info = config.probe(out)
+        assert (info["width"], info["height"]) == (360, 640) and bool(info["has_audio"]) == audio
+        a = _frame(ff, v, 1.0, tmp_path / "a.png"); b = _frame(ff, out, 1.0, tmp_path / "b.png")
+        assert ImageChops.difference(a, b).getbbox() is not None          # card visible at 1 s
+        a = _frame(ff, v, 3.6, tmp_path / "a.png"); b = _frame(ff, out, 3.6, tmp_path / "b.png")
+        diff = ImageChops.difference(a, b).convert("L").point(lambda x: 255 if x > 12 else 0)
+        assert diff.getbbox() is None                                      # gone by 3.6 s
+
+
+def test_add_title_card_needs_a_name(tmp_path):
+    import pytest
+    from wanncuts import titlecard
+    v = tmp_path / "x.mp4"; v.write_bytes(b"x")
+    with pytest.raises(ValueError):
+        titlecard.add_title_card(str(v), "  ", "", lambda m, f: None)
+    with pytest.raises(ValueError):
+        titlecard.add_title_card(str(tmp_path / "nope.mp4"), "A", "", lambda m, f: None)
+
+
+def test_clips_cut_applies_title_card(monkeypatch, tmp_path):
+    from wanncuts import clips, config, session, titlecard
+    monkeypatch.setattr(config, "probe", lambda p: {"width": 1920, "height": 1080, "rotation": 0})
+    monkeypatch.setattr(config, "run_ffmpeg_checked", lambda a, **k: Path(a[-1]).write_bytes(b"v"))
+    monkeypatch.setattr(session, "output_root", lambda p: tmp_path)
+    monkeypatch.setattr("wanncuts.focus._video_frames", lambda *a, **k: [], raising=False)
+    monkeypatch.setattr("wanncuts.focus.interest_center", lambda f: (0.5, 0.5), raising=False)
+    calls = []
+
+    def fake_card(video, name, sub, progress, out=None):
+        calls.append((Path(video).name, name, sub, Path(out).name))
+        Path(out).write_bytes(b"carded")
+        return str(out)
+    monkeypatch.setattr(titlecard, "add_title_card", fake_card)
+    src = tmp_path / "v.mp4"; src.write_bytes(b"x")
+    result = {"video": str(src), "clips": [{"id": "C1", "start": 0.0, "end": 2.0, "title": "t"}], "words": []}
+    res = clips.cut_clips(result, ["C1"], True, False, lambda m, f: None, "tiktok", "Liam", "Royalty")
+    assert calls == [("v_C1.mp4", "Liam", "Royalty", "_card_C1.mp4")]
+    assert Path(res["files"][0]).read_bytes() == b"carded"
+    assert not (tmp_path / "v_clips" / "_card_C1.mp4").exists()

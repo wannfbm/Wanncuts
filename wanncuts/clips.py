@@ -182,7 +182,7 @@ def _crop_filter(w: int, h: int, cx: float, cy: float) -> str:
 
 
 def cut_clips(result: dict, keep_ids: list[str], vertical: bool, subtitles_on: bool, progress,
-              style: str = "tiktok") -> dict:
+              style: str = "tiktok", title: str = "", title2: str = "") -> dict:
     """Cut the ticked clips: 9:16 crop around the subject, subtitles burned in, plus a clips.csv."""
     import csv
     from pathlib import Path
@@ -229,6 +229,11 @@ def cut_clips(result: dict, keep_ids: list[str], vertical: bool, subtitles_on: b
             tmp.unlink(missing_ok=True)
         elif subtitles_on:
             tmp.replace(final)
+        if title.strip():
+            from . import titlecard
+            carded = out_dir / f"_card_{c['id']}.mp4"
+            titlecard.add_title_card(str(final), title, title2, lambda m, f: None, out=carded)
+            carded.replace(final)
         files.append(str(final))
     csv_path = out_dir / "clips.csv"
     with open(csv_path, "w", newline="", encoding="utf-8-sig") as f:
