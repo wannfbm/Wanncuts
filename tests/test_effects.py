@@ -78,3 +78,24 @@ def test_clips_cut_uses_buildup_style(monkeypatch, tmp_path):
               "words": [W(0.1, 0.3, "hello"), W(0.35, 0.6, "world")]}
     clips.cut_clips(result, ["C1"], True, True, lambda m, f: None, "buildup")
     assert seen["style"] == "buildup" and seen["texts"] == ["hello", "hello world"]
+
+
+def test_gym_look_in_both_lists():
+    from wanncuts import planner, render
+    assert "gym" in planner.LOOKS and "gym" in render.LOOKS
+
+
+def test_gym_look_runs_in_ffmpeg(tmp_path):
+    import subprocess
+    from wanncuts import config, render
+    vf = ",".join(render.LOOKS["gym"])
+    out = tmp_path / "g.png"
+    r = subprocess.run([config.ffmpeg_exe(), "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:d=1", "-vf", vf,
+                        "-frames:v", "1", str(out)], capture_output=True)
+    assert r.returncode == 0, r.stderr.decode()[-400:]
+    base = tmp_path / "b.png"
+    subprocess.run([config.ffmpeg_exe(), "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:d=1", "-frames:v", "1", str(base)],
+                   capture_output=True, check=True)
+    from PIL import Image, ImageStat
+    lum = lambda p: sum(ImageStat.Stat(Image.open(p).convert("L")).mean)  # noqa: E731
+    assert lum(out) < lum(base)    # darker than the original

@@ -57,6 +57,10 @@ LOOKS = {
     "moody": ["eq=contrast=1.16:saturation=0.8:brightness=-0.03",
               "curves=all='0/0 0.12/0.06 0.5/0.48 1/0.96'"],
     "bw": ["hue=s=0", "eq=contrast=1.16"],
+    # dark, contrasty, a little desaturated, warm orange in the highlights (gym / coach videos)
+    "gym": ["eq=contrast=1.18:saturation=0.9:brightness=-0.04:gamma=0.94",
+            "colorbalance=rs=0.02:bs=-0.03:rm=0.03:bm=-0.04:rh=0.10:gh=0.03:bh=-0.10",
+            "curves=all='0/0 0.15/0.09 0.5/0.46 1/0.97'"],
 }
 
 

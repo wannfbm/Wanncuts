@@ -23,7 +23,7 @@ TOOL = {
     "input_schema": {
         "type": "object",
         "properties": {
-            "look": {"type": "string", "enum": planner.LOOKS, "description": "Color grade applied to the whole video."},
+            "look": {"type": "string", "enum": planner.LOOKS, "description": "Color grade applied to the whole video. Use \"gym\" only for gym/fitness footage."},
             "vignette": {"type": "boolean"},
             "grain": {"type": "boolean"},
             "original_sound": {"type": "string", "enum": ["keep", "mute"]},

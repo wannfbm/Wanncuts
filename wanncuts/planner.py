@@ -75,7 +75,7 @@ def color_text(c: dict | None) -> str:
              "saturation": ("less color", "more color"), "warmth": ("cooler", "warmer")}
     return ", ".join(names[k][v > 0] for k, v in c.items())
 RAMPS = ["none", "fast_to_slow", "slow_to_fast"]
-LOOKS = ["natural", "punchy", "cinematic", "warm", "cool", "moody", "bw"]
+LOOKS = ["natural", "punchy", "cinematic", "warm", "cool", "moody", "bw", "gym"]
 RAMP_COST = 1.5  # a ramped shot can use up to 1.5x the source of a constant-speed one
 MAX_CANDIDATES = 160
 
@@ -86,7 +86,7 @@ PLAN_TOOL = {
         "type": "object",
         "properties": {
             "title": {"type": "string", "description": "Short working title for the edit."},
-            "look": {"type": "string", "enum": LOOKS, "description": "Overall color grade."},
+            "look": {"type": "string", "enum": LOOKS, "description": "Overall color grade. Use \"gym\" only for gym/fitness footage."},
             "vignette": {"type": "boolean"},
             "grain": {"type": "boolean"},
             "intensity": {"type": "string", "enum": STRENGTHS,
