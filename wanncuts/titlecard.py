@@ -42,9 +42,9 @@ def title_png(name: str, sub: str, w: int, h: int, out: Path) -> Path | None:
     x = round(0.07 * w)
     bar_w = max(4, round(size * 0.09))
     gap = round(size * 0.28)
-    top = round(0.64 * h) if portrait else round(0.70 * h)
+    top = round(0.50 * h) if portrait else round(0.62 * h)
     tx = x + bar_w + gap
-    name_h = round(size * 1.05)
+    name_h = round(size * 1.22)
     total = name_h + (round(sub_px * 1.35) if sub else 0)
 
     layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
