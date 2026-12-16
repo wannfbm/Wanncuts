@@ -605,7 +605,7 @@ def _sub_opts(data: dict, st: dict | None = None) -> tuple[str, str, str]:
     st = st or {}
     lang = str(data.get("language") or st.get("language") or "fr")
     style = data.get("style") or st.get("style")
-    style = style if style in ("classic", "tiktok", "keywords") else "tiktok"
+    style = style if style in ("classic", "tiktok", "keywords", "buildup") else "tiktok"
     return lang, style, "better"
 
 
@@ -668,9 +668,9 @@ def api_clips_find():
     return jsonify({"ok": True})
 
 
-def _run_clips_cut(keep: list[str], vertical: bool, subs: bool) -> dict:
+def _run_clips_cut(keep: list[str], vertical: bool, subs: bool, style: str = "tiktok") -> dict:
     from wanncuts import clips
-    out = clips.cut_clips(CLIPS["result"], keep, vertical, subs, _progress)
+    out = clips.cut_clips(CLIPS["result"], keep, vertical, subs, _progress, style)
     for f in out["files"]:
         MEDIA_OK.add(str(Path(f).resolve()))
     CLIPS["cut"] = out
@@ -686,7 +686,8 @@ def api_clips_cut():
     if not keep:
         return jsonify({"error": "Tick at least one clip to cut."}), 400
     if not start_job("clips-cut", lambda: _run_clips_cut(keep, bool(data.get("vertical", True)),
-                                                         bool(data.get("subtitles", True)))):
+                                                         bool(data.get("subtitles", True)),
+                                                         str(data.get("style") or "tiktok"))):
         return _busy()
     return jsonify({"ok": True})
 
@@ -952,7 +953,7 @@ def api_subs_preview():
     if not st or st["kind"] != "subs" or not isinstance(data.get("cue"), dict):
         return jsonify({"error": "No subtitles open."}), 400
     w, h = _subs_geometry(st)
-    style = data.get("style") if data.get("style") in ("classic", "tiktok", "keywords") else st["style"]
+    style = data.get("style") if data.get("style") in ("classic", "tiktok", "keywords", "buildup") else st["style"]
     png = subtitles.preview_png(data["cue"], w, h, style)
     return app.response_class(png, mimetype="image/png", headers={"Cache-Control": "no-store"})
 

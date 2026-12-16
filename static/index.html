@@ -376,7 +376,7 @@
       <div class="field"><label>Spoken language</label>
         <select id="subLang"><option value="fr">Français</option><option value="en">English</option><option value="auto">Detect automatically</option></select></div>
       <div class="field"><label>Style</label>
-        <select id="subStyle"><option value="tiktok">TikTok: big, a few words at a time</option><option value="keywords">Keywords: Instagram style, colored words that pop</option><option value="classic">Classic: full sentences at the bottom</option></select></div>
+        <select id="subStyle"><option value="tiktok">TikTok: big, a few words at a time</option><option value="keywords">Keywords: Instagram style, colored words that pop</option><option value="buildup">Build-up: small words that pile up, then clear</option><option value="classic">Classic: full sentences at the bottom</option></select></div>
     </div>
     <button class="primary" id="btnTranscribe">Make subtitles</button>
     <div class="error" id="err4" hidden></div>
@@ -399,7 +399,8 @@
         <select id="clipLang"><option value="fr">Français</option><option value="en">English</option><option value="auto">Detect automatically</option></select></div>
     </div>
     <label class="chk" style="margin-top:0"><input type="checkbox" id="clipVertical" checked> Vertical 9:16, cropped around the speaker</label>
-    <label class="chk"><input type="checkbox" id="clipSubs" checked> Burn in subtitles (TikTok style)</label>
+    <label class="chk"><input type="checkbox" id="clipSubs" checked> Burn in subtitles</label>
+    <div class="field"><label for="clipStyle">Subtitle style</label><select id="clipStyle"><option value="tiktok">TikTok: big, a few words at a time</option><option value="buildup">Build-up: small words that pile up, then clear</option></select></div>
     <div style="margin-top:16px"><button class="primary" id="btnClipFind">Find clips</button></div>
     <div class="error" id="errClip" hidden></div>
   </section>
@@ -1486,7 +1487,7 @@ function showVersion(v, quiet) {
   } else {
     $("resTitle").textContent = `${v.vtitle} · subtitles on ${v.source.split(/[\\/]/).pop()}`;
     $("notes").textContent = v.note || "";
-    $("meta").textContent = `${v.cues.length} ${v.style === "keywords" ? "keywords" : "lines"} · ${{ classic: "classic style", keywords: "keyword style", tiktok: "TikTok style" }[v.style] || ""} · ${file}` + (v.srt ? " · .srt saved beside it" : "");
+    $("meta").textContent = `${v.cues.length} ${v.style === "keywords" ? "keywords" : "lines"} · ${{ classic: "classic style", keywords: "keyword style", tiktok: "TikTok style", buildup: "build-up style" }[v.style] || ""} · ${file}` + (v.srt ? " · .srt saved beside it" : "");
     cues = v.cues.map(c => ({ ...c })); renderCues();
     $("resHint").textContent = "Applying makes a new version with your corrected lines. The .srt file beside the video can be imported into DaVinci Resolve or YouTube.";
   }
@@ -1680,7 +1681,7 @@ $("btnClipRepick").onclick = () => {
 $("btnClipCut").onclick = () => {
   const keep = [...document.querySelectorAll("#clipList input[type=checkbox]")].filter(c => c.checked).map(c => c.dataset.id);
   if (!keep.length) { showErr("errClip", "Tick at least one clip to cut."); return; }
-  clipRun("/api/clips/cut", { keep, vertical: $("clipVertical").checked, subtitles: $("clipSubs").checked });
+  clipRun("/api/clips/cut", { keep, vertical: $("clipVertical").checked, subtitles: $("clipSubs").checked, style: $("clipStyle").value });
 };
 $("btnClipOpen").onclick = () => api("/api/clips/open", {}).catch(e => showErr("errClip", e.message));
 api("/api/clips/state").then(showClips).catch(() => {});

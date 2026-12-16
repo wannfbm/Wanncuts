@@ -54,8 +54,41 @@ def _join(words: list[str]) -> str:
     return out
 
 
+BUILDUP_MAX_WORDS, BUILDUP_MAX_CHARS, BUILDUP_GAP = 6, 28, 0.45
+
+
+def _buildup_cues(words: list[dict]) -> list[dict]:
+    """Words pile up one by one (TAKING / TAKING A / TAKING A STEP), then the line clears."""
+    phrases: list[list[dict]] = []
+    cur: list[dict] = []
+    for w in words:
+        if not (w.get("text") or "").strip(".,;:!?…- "):
+            continue
+        if cur:
+            joined = _join([x["text"] for x in cur] + [w["text"]])
+            if (w["t0"] - cur[-1]["t1"] > BUILDUP_GAP or len(cur) >= BUILDUP_MAX_WORDS
+                    or len(joined) > BUILDUP_MAX_CHARS or cur[-1]["text"][-1:] in ".?!…"):
+                phrases.append(cur)
+                cur = []
+        cur.append(w)
+    if cur:
+        phrases.append(cur)
+    cues: list[dict] = []
+    for pi, ph in enumerate(phrases):
+        nxt_phrase = phrases[pi + 1][0]["t0"] if pi + 1 < len(phrases) else ph[-1]["t1"] + 10
+        for i, w in enumerate(ph):
+            end = ph[i + 1]["t0"] if i + 1 < len(ph) else min(ph[-1]["t1"] + 0.4, nxt_phrase)
+            end = max(end, w["t0"] + 0.1)
+            cues.append({"start": round(w["t0"], 3), "end": round(end, 3),
+                         "text": _join([x["text"] for x in ph[:i + 1]])})
+    return cues
+
+
 def build_cues(words: list[dict], style: str) -> list[dict]:
-    """Group timed words into captions. tiktok = a few words at a time; classic = sentences."""
+    """Group timed words into captions. tiktok = a few words at a time; classic = sentences;
+    buildup = words accumulate until the phrase is complete."""
+    if style == "buildup":
+        return _buildup_cues(words)
     if style == "classic":
         max_chars, max_words, gap, max_dur, enders = 64, 14, 0.8, 5.0, ".?!…"
     else:
@@ -373,6 +406,9 @@ def _cue_png(text: str, out: Path, w: int, h: int, style: str, marks: dict | Non
     if style == "classic":
         size = round(0.045 * w) if portrait else round(0.05 * h)
         margin_v = round((0.12 if portrait else 0.06) * h)
+    elif style == "buildup":
+        size = round(0.05 * w) if portrait else round(0.045 * h)
+        margin_v = round((0.30 if portrait else 0.14) * h)
     else:
         size = round(0.085 * w) if portrait else round(0.075 * h)
         margin_v = round((0.22 if portrait else 0.10) * h)

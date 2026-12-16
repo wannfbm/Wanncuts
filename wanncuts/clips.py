@@ -181,11 +181,13 @@ def _crop_filter(w: int, h: int, cx: float, cy: float) -> str:
     return f"crop={cw}:{ch}:{x}:{y},scale={OUT_W}:{OUT_H},setsar=1"
 
 
-def cut_clips(result: dict, keep_ids: list[str], vertical: bool, subtitles_on: bool, progress) -> dict:
+def cut_clips(result: dict, keep_ids: list[str], vertical: bool, subtitles_on: bool, progress,
+              style: str = "tiktok") -> dict:
     """Cut the ticked clips: 9:16 crop around the subject, subtitles burned in, plus a clips.csv."""
     import csv
     from pathlib import Path
     from . import config, focus, session, subtitles
+    style = style if style in ("tiktok", "buildup") else "tiktok"
     chosen = [c for c in result["clips"] if c["id"] in set(keep_ids)]
     if not chosen:
         raise ValueError("Tick at least one clip to cut.")
@@ -219,9 +221,9 @@ def cut_clips(result: dict, keep_ids: list[str], vertical: bool, subtitles_on: b
         config.run_ffmpeg_checked(args, what=f"Cutting {c['id']}", timeout=3600)
         inside = [{"t0": x["t0"] - c["start"], "t1": x["t1"] - c["start"], "text": x["text"]}
                   for x in words if x["t0"] >= c["start"] - 0.01 and x["t1"] <= c["end"] + 0.05]
-        cues = subtitles.build_cues(inside, "tiktok") if (subtitles_on and inside) else []
+        cues = subtitles.build_cues(inside, style) if (subtitles_on and inside) else []
         if subtitles_on and cues:
-            res = subtitles.burn(str(tmp), cues, "tiktok", lambda m, f: progress(m, base + step * (0.5 + 0.5 * f)),
+            res = subtitles.burn(str(tmp), cues, style, lambda m, f: progress(m, base + step * (0.5 + 0.5 * f)),
                                  out_dir=out_dir, out_name=final.stem)
             Path(res["srt"]).unlink(missing_ok=True)
             tmp.unlink(missing_ok=True)
