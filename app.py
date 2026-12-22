@@ -112,6 +112,8 @@ if kind == 'folder':
     p = filedialog.askdirectory(title='Choose the folder with your photos and videos')
 elif kind == 'image':
     p = filedialog.askopenfilename(title='Choose the logo (a PNG with a transparent background looks best)', filetypes=[('Images', '*.png *.jpg *.jpeg *.webp *.svg'), ('All files', '*.*')])
+elif kind == 'photo':
+    p = filedialog.askopenfilename(title='Choose a photo', filetypes=[('Photos and RAW', '*.arw *.srf *.sr2 *.nef *.nrw *.cr2 *.cr3 *.dng *.orf *.rw2 *.pef *.raf *.rwl *.srw *.3fr *.iiq *.jpg *.jpeg *.png *.webp *.heic *.heif *.tif *.tiff *.bmp'), ('All files', '*.*')])
 elif kind == 'video':
     p = filedialog.askopenfilename(title='Choose a video', filetypes=[('Video', '*.mp4 *.mov *.m4v *.mkv *.webm *.avi'), ('All files', '*.*')])
 else:
@@ -123,7 +125,7 @@ sys.stdout.buffer.write((p or '').encode('utf-8'))
 @app.post("/api/browse")
 def browse():
     kind = (request.get_json(force=True) or {}).get("kind", "folder")
-    if kind not in ("folder", "video", "audio", "image"):
+    if kind not in ("folder", "video", "audio", "image", "photo"):
         abort(400)
     try:
         p = subprocess.run([sys.executable, "-c", _DIALOG, kind], capture_output=True, timeout=600)
@@ -713,6 +715,50 @@ def api_titlecard():
         return jsonify({"error": "Type a name for the title card."}), 400
     if not start_job("titlecard", lambda: _run_titlecard(video, name, sub)):
         return _busy()
+    return jsonify({"ok": True})
+
+
+CONVERT: dict = {"result": None}
+
+
+def _run_convert(path: str, fmt: str, quality: int, size: int, exif: bool, raw: str) -> dict:
+    from wanncuts import convert
+    res = convert.convert_files(path, fmt, quality, size, exif, raw, _progress)
+    CONVERT["result"] = res
+    return {k: res[k] for k in ("done", "failed", "out_dir", "note", "developed", "fallback")}
+
+
+@app.post("/api/convert")
+def api_convert():
+    from wanncuts import convert
+    data = request.get_json(force=True) or {}
+    path = str(data.get("path") or "").strip().strip('"')
+    try:
+        n = len(convert.list_inputs(path))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    if not n:
+        return jsonify({"error": "No photos found there. WannCuts converts RAW, HEIC, JPEG, PNG and WebP."}), 400
+    fmt = str(data.get("format") or "jpeg")
+    if fmt not in convert.FORMATS:
+        return jsonify({"error": "Pick JPEG, PNG or WebP as the output format."}), 400
+    def num(k, d):
+        try:
+            return int(float(data.get(k)))
+        except (TypeError, ValueError):
+            return d
+    if not start_job("convert", lambda: _run_convert(path, fmt, num("quality", 92), num("size", 0),
+                                                     bool(data.get("exif", True)), str(data.get("raw") or "full"))):
+        return _busy()
+    return jsonify({"ok": True, "count": n})
+
+
+@app.post("/api/convert/open")
+def api_convert_open():
+    res = CONVERT["result"]
+    if not res or not Path(res["out_dir"]).exists():
+        abort(404)
+    _open_folder(res["out_dir"])
     return jsonify({"ok": True})
 
 

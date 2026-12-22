@@ -507,6 +507,17 @@
     <h2>Tools</h2>
     <div class="toolgrid">
       <div class="tool"><b>Before/after for Instagram</b><p class="sub">A swipe video, a split image and a 2-photo carousel from a before/after pair of the folder you analyzed in Edit.</p><button type="button" id="btnBA">Make a before/after…</button><div class="error" id="errTools" hidden></div></div>
+      <div class="tool" style="grid-column:1/-1"><b>Convert photos</b><p class="sub">RAW (Sony ARW, Canon, Nikon, DNG…), HEIC, PNG, WebP or JPEG to JPEG, PNG or WebP. Your originals are never touched: the new photos go in a <i>Converted</i> folder beside them.</p>
+        <div class="row" style="gap:6px;flex-wrap:wrap"><input type="text" id="cvPath" placeholder="A folder of photos, or one photo" style="flex:1;min-width:220px"><button type="button" id="cvFolder">Choose a folder</button><button type="button" id="cvFile">Choose a photo</button></div>
+        <div class="row" style="gap:14px;flex-wrap:wrap;margin-top:8px;align-items:flex-end">
+          <label class="inl">Convert to <select id="cvFmt"><option value="jpeg">JPEG</option><option value="png">PNG</option><option value="webp">WebP</option></select></label>
+          <label class="inl">Quality <input type="number" id="cvQuality" min="1" max="100" value="92" style="width:70px"></label>
+          <label class="inl">Size <select id="cvSize"><option value="0">Original size</option><option value="4096">4096 px (long side)</option><option value="2048">2048 px (web)</option><option value="1080">1080 px</option></select></label>
+          <label class="inl">RAW files <select id="cvRaw"><option value="full">Full development (best quality, slower)</option><option value="fast">Fast: the camera's preview</option></select></label>
+          <label class="chk" style="margin:0"><input type="checkbox" id="cvExif" checked> Keep photo info (date, camera)</label>
+        </div>
+        <div class="row" style="gap:8px;margin-top:8px"><button type="button" class="primary" id="cvGo">Convert</button><button type="button" id="cvOpen" hidden>Open the Converted folder</button></div>
+        <p class="sub" id="cvNote"></p><div class="error" id="errCv" hidden></div></div>
       <div class="tool"><b>Brands</b><p class="sub">Logo watermark and outro card for each client, used by Edit and Finish.</p><button class="brandManage" type="button">Manage brands…</button></div>
       <div class="tool"><b>Style presets</b><p class="sub">Saved ways of cutting (look, pacing, transitions). Save one from Preview with More → Save this style. Pick one in Edit → More options.</p><div class="row" style="gap:6px"><select id="toolStyles" style="width:auto;min-width:180px"></select><button type="button" id="toolStyleDel">Delete</button></div></div>
       <div class="tool"><b>Open a saved project</b><p class="sub">Reopen the versions of an earlier project to keep working on them.</p><button type="button" id="btnOpenProj2">Open a saved project…</button></div>
@@ -819,6 +830,21 @@ function baPicking(k) {
 }
 $("baSlotB").onclick = () => baPicking("before");
 $("baSlotA").onclick = () => baPicking("after");
+$("cvFolder").onclick = () => browse("folder", "cvPath");
+$("cvFile").onclick = () => browse("photo", "cvPath");
+$("cvGo").onclick = () => {
+  showErr("errCv", ""); $("cvNote").textContent = ""; $("cvOpen").hidden = true;
+  api("/api/convert", { path: $("cvPath").value.trim(), format: $("cvFmt").value, quality: $("cvQuality").value, size: $("cvSize").value,
+    exif: $("cvExif").checked, raw: $("cvRaw").value })
+    .then(() => watchJob(r => {
+      let t = r.done + (r.done === 1 ? " photo" : " photos") + " converted.";
+      if (r.developed) t += " " + r.developed + " RAW fully developed.";
+      if (r.note) t += " " + r.note;
+      if (r.failed.length) t += " Could not convert: " + r.failed.map(f => f.name).join(", ") + ".";
+      $("cvNote").textContent = t; $("cvOpen").hidden = !r.done;
+    }, "errCv")).catch(e => showErr("errCv", e.message));
+};
+$("cvOpen").onclick = () => api("/api/convert/open", {}).catch(e => showErr("errCv", e.message));
 $("btnBA").onclick = () => {
   if (!project) { showErr("errTools", "First analyze or sort a folder in Edit → Pick your footage."); return; }
   showErr("errTools", "");
@@ -1614,7 +1640,7 @@ api("/api/session").then(v => showVersion(v, true)).catch(() => {});
 
 // ---- don't lose work on close ----
 let cuesDirty = false;
-const KEEP_FIELDS = ["tcName", "tcSub", "clipTitle", "clipTitle2", "projName", "cullPrompt", "script", "prompt", "feedback", "finVideo", "finPrompt", "reference", "music", "subVideo", "clipVideo", "clipRules", "clipFeedback", "clipCount"];
+const KEEP_FIELDS = ["cvPath", "cvFmt", "cvQuality", "cvSize", "cvRaw", "tcName", "tcSub", "clipTitle", "clipTitle2", "projName", "cullPrompt", "script", "prompt", "feedback", "finVideo", "finPrompt", "reference", "music", "subVideo", "clipVideo", "clipRules", "clipFeedback", "clipCount"];
 try {
   const saved = JSON.parse(localStorage.getItem("wcFields") || "{}");
   for (const id of KEEP_FIELDS) if (saved[id] && !$(id).value) $(id).value = saved[id];
