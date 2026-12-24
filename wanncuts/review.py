@@ -42,10 +42,16 @@ def site() -> tuple[str, str]:
     return url, key
 
 
-def review_copy(video: str, duration: float, out_dir: Path, progress) -> Path:
+def playable_as_is(path: Path, info: dict, max_bytes: int = MAX_UPLOAD) -> bool:
+    """True when browsers can stream the file as it is: H.264 in an .mp4, small enough for the site."""
+    return (Path(path).suffix.lower() in (".mp4", ".m4v") and info.get("vcodec") == "h264"
+            and Path(path).stat().st_size <= max_bytes)
+
+
+def review_copy(video: str, duration: float, out_dir: Path, progress, force: bool = False) -> Path:
     """The video itself if it is small enough, else a lighter copy for streaming (same look, lower bitrate)."""
     src = Path(video)
-    if src.stat().st_size <= MAX_UPLOAD:
+    if not force and src.stat().st_size <= MAX_UPLOAD:
         return src
     kbps = int(max(1500, min(8000, (MAX_UPLOAD * 8 / 1000) / max(1.0, duration) * 0.85 - 160)))
     out = out_dir / "_review_copy.mp4"
@@ -109,3 +115,39 @@ def resolve(link: str, cid: str, done: bool) -> None:
     url, key = site()
     requests.post(f"{url}/api/review/{link}/resolve", json={"cid": cid, "done": done}, timeout=20,
                   headers={"Authorization": f"Bearer {key}"}).raise_for_status()
+
+
+def send_file(video: str, name: str, progress) -> dict:
+    """Send any video file (for example a DaVinci export) to the client's review link as the next version.
+    The file is uploaded exactly as it is when browsers can play it; otherwise a streaming copy is made for
+    the page. Either way the original is never changed."""
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("Type a name for the client or the project (it names the review link).")
+    src = Path(video or "")
+    if not src.is_file():
+        raise ValueError("That video file was not found.")
+    info = config.probe(src)
+    if not info.get("has_video"):
+        raise ValueError("That file has no video in it.")
+    site()
+    link = link_id(str(src.parent), name)
+    try:
+        existing = (fetch(link) or {}).get("versions") or []
+    except Exception as e:
+        raise ValueError(f"Could not reach the review page: {e}")
+    n = max([int(v.get("n", 0)) for v in existing] + [0]) + 1
+    dur = float(info.get("duration") or 0)
+    progress("Preparing the video", 0.03)
+    transcoded = not playable_as_is(src, info)
+    path, tmp_dir = src, None
+    if transcoded:
+        tmp_dir = config.WORK_DIR / "review_tmp"
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        path = review_copy(str(src), dur, tmp_dir, progress, force=True)
+    try:
+        res = upload(link, n, path, name, f"Version {n}", dur, progress)
+    finally:
+        if transcoded and Path(path) != src:
+            Path(path).unlink(missing_ok=True)
+    return {**res, "transcoded": transcoded, "name": name}

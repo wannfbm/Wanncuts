@@ -174,13 +174,16 @@ def probe(path: str | Path) -> dict:
     )
     err = p.stderr
     info = {"duration": 0.0, "has_audio": False, "has_video": False, "hdr": False,
-            "width": 0, "height": 0, "fps": 0.0, "rotation": 0}
+            "width": 0, "height": 0, "fps": 0.0, "rotation": 0, "vcodec": ""}
     m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", err)
     if m:
         info["duration"] = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
     for line in err.splitlines():
         if "Stream #" in line and "Video:" in line and not info["has_video"]:
             info["has_video"] = True
+            m = re.search(r"Video:\s*([A-Za-z0-9_]+)", line)
+            if m:
+                info["vcodec"] = m.group(1).lower()
             m = re.search(r",\s*(\d{2,5})x(\d{2,5})", line)
             if m:
                 info["width"], info["height"] = int(m.group(1)), int(m.group(2))

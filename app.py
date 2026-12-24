@@ -1168,26 +1168,57 @@ def api_review_send():
     return jsonify({"ok": True})
 
 
-@app.get("/api/review/status")
-def api_review_status():
+def _review_status(base: str | None, name: str | None, n) -> dict:
     from wanncuts import review
-    st = _cur()
     cfg = config.load_config()
     out = {"configured": bool(cfg.get("review_site") and cfg.get("review_key"))}
-    if not st or not out["configured"]:
-        return jsonify(out)
-    link = review.link_id(st["base"], st["name"], create=False)
+    if not base or not name or not out["configured"]:
+        return out
+    link = review.link_id(base, name, create=False)
     if not link:
-        return jsonify(out)
-    out.update(link=link, url=review.site()[0] + "/review/" + link, n=st["n"])
+        return out
+    out.update(link=link, url=review.site()[0] + "/review/" + link, n=n)
     try:
         data = review.fetch(link)
     except Exception as e:  # offline, site down: keep the rest of the page working
         out["error"] = f"Could not reach the review page: {e}"
-        return jsonify(out)
+        return out
     out.update(versions=data.get("versions") or [], comments=data.get("comments") or [],
                approvals=data.get("approvals") or [])
-    return jsonify(out)
+    return out
+
+
+@app.get("/api/review/status")
+def api_review_status():
+    st = _cur()
+    return jsonify(_review_status(st and st["base"], st and st["name"], st and st["n"]))
+
+
+@app.post("/api/review/sendfile")
+def api_review_sendfile():
+    """Send any video file (e.g. a DaVinci export) to a client review link, without changing it."""
+    from wanncuts import review
+    data = request.get_json(force=True) or {}
+    video = str(data.get("video") or "").strip().strip('"')
+    name = str(data.get("name") or "").strip()
+    if not name:
+        return jsonify({"error": "Type a name for the client or the project (it names the review link)."}), 400
+    if not video or not Path(video).is_file():
+        return jsonify({"error": "Choose the video file to send."}), 400
+    try:
+        review.site()
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    if not start_job("review", lambda: review.send_file(video, name, _progress)):
+        return _busy()
+    return jsonify({"ok": True})
+
+
+@app.post("/api/review/filestatus")
+def api_review_filestatus():
+    data = request.get_json(force=True) or {}
+    video, name = str(data.get("video") or "").strip().strip('"'), str(data.get("name") or "").strip()
+    return jsonify(_review_status(str(Path(video).parent) if video else None, name or None, None))
 
 
 @app.post("/api/review/resolve")
