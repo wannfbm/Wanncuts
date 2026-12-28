@@ -521,6 +521,11 @@
             <label for="notesTxt" class="hint" style="display:block;margin:8px 0 4px">Mes notes sur ce projet (privées, le client ne les voit pas)</label>
             <textarea id="notesTxt" style="min-height:120px" placeholder="À faire : luminosité, attendre le logo…"></textarea>
             <div class="hint" id="notesStatus" style="margin:4px 0 0"></div>
+            <div class="hint" style="margin:14px 0 4px">Ajoutées depuis un autre appareil</div>
+            <div id="remoteNotes" class="revlist"></div>
+            <div class="row" style="gap:6px;margin-top:6px"><button type="button" id="btnPrivLink">Copier mon lien privé</button><button type="button" id="btnRemoteNotes">Actualiser</button></div>
+            <input type="text" id="privLink" readonly hidden style="width:100%;margin-top:6px;font-size:13px" aria-label="Lien privé">
+            <div class="hint" id="remoteStatus" style="margin:4px 0 0">Ne donne jamais ce lien au client.</div>
           </div>
           <div class="subpanel" data-p="hist" hidden>
           <div class="hint" id="histBox" hidden></div>
@@ -1537,6 +1542,26 @@ async function saveNotes() {
   try { await api("/api/notes", { file: notesFile, text: $("notesTxt").value }); $("notesStatus").textContent = "Enregistré"; }
   catch (e) { notesDirty = true; $("notesStatus").textContent = e.message; }
 }
+let privUrl = "";
+async function loadRemoteNotes() {
+  const r = await api("/api/notes/remote");
+  privUrl = r.url; $("privLink").hidden = true;
+  $("btnPrivLink").disabled = !r.url;
+  $("remoteStatus").textContent = r.error || (r.url ? "Ne donne jamais ce lien au client." : "Envoie d'abord une version au client pour avoir ton lien privé.");
+  $("remoteNotes").replaceChildren(...[...r.notes].reverse().map(n => {
+    const d = document.createElement("div");
+    d.style.cssText = "padding:6px 0;white-space:pre-wrap;overflow-wrap:anywhere";
+    d.textContent = new Date(n.at).toLocaleString("fr-CA") + " : " + n.text;
+    return d;
+  }));
+}
+$("btnPrivLink").onclick = async () => {
+  $("privLink").value = privUrl; $("privLink").hidden = false; $("privLink").select();
+  try { await navigator.clipboard.writeText(privUrl); $("remoteStatus").textContent = "Copié. Envoie-le à ton téléphone (pas au client)."; }
+  catch (e) { $("remoteStatus").textContent = "Copie le lien ci-dessus (pas pour le client)."; }
+};
+$("btnRemoteNotes").onclick = () => loadRemoteNotes().catch(e => $("remoteStatus").textContent = e.message);
+$("stNotes").addEventListener("click", () => loadRemoteNotes().catch(() => {}));
 async function loadNotes() {
   await saveNotes();
   const r = await api("/api/notes");

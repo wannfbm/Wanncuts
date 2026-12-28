@@ -2,6 +2,8 @@
 and read back the client's comments. One link per project; each new version is added to it."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import secrets
 from pathlib import Path
@@ -40,6 +42,20 @@ def site() -> tuple[str, str]:
     if not url.startswith("http"):
         url = "https://" + url
     return url, key
+
+
+def private_url(link: str) -> str:
+    """The editor's own link: same page, plus a box for private notes. Never give it to a client."""
+    url, key = site()
+    token = hmac.new(key.encode(), f"private:{link}".encode(), hashlib.sha256).hexdigest()[:32]
+    return f"{url}/review/{link}#moi={token}"
+
+
+def private_notes(link: str) -> list[dict]:
+    url, key = site()
+    r = requests.get(f"{url}/api/review/{link}/private", timeout=10, headers={"Authorization": f"Bearer {key}"})
+    r.raise_for_status()
+    return r.json().get("notes") or []
 
 
 def playable_as_is(path: Path, info: dict, max_bytes: int = MAX_UPLOAD) -> bool:

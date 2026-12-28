@@ -1099,6 +1099,24 @@ def api_notes():
     return jsonify({"file": str(f), "text": f.read_text(encoding="utf-8") if f.is_file() else ""})
 
 
+@app.get("/api/notes/remote")
+def api_notes_remote():
+    """Notes added from another device through the private review link."""
+    from wanncuts import review
+    st = _cur()
+    link = review.link_id(st["base"], st["name"], create=False) if st and st.get("base") else ""
+    if not link:
+        return jsonify({"url": "", "notes": []})
+    try:
+        url = review.private_url(link)
+    except ValueError:
+        return jsonify({"url": "", "notes": []})
+    try:
+        return jsonify({"url": url, "notes": review.private_notes(link)})
+    except Exception as e:  # offline, or the site is not updated yet
+        return jsonify({"url": url, "notes": [], "error": f"Impossible de lire les notes du site : {e}"})
+
+
 @app.post("/api/notes")
 def api_notes_save():
     data = request.get_json(force=True) or {}
