@@ -387,7 +387,8 @@
         <select id="subStyle"><option value="tiktok">TikTok: big, a few words at a time</option><option value="keywords">Keywords: Instagram style, colored words that pop</option><option value="buildup">Build-up: small words that pile up, then clear</option><option value="classic">Classic: full sentences at the bottom</option></select></div>
     </div>
     <div class="field"><label for="subSaved">Saved subtitles (optional): the .wcsubs.json file of an earlier version, to put your corrected lines back on a new export</label>
-      <div class="row"><input type="text" id="subSaved" placeholder="Leave empty to transcribe from scratch" spellcheck="false"><button id="btnSubSaved" type="button">Browse…</button></div></div>
+      <div class="row"><input type="text" id="subSaved" placeholder="Leave empty to transcribe from scratch" spellcheck="false"><button id="btnSubSaved" type="button">Browse…</button></div>
+      <div class="hint" id="subAutoNote" style="margin:4px 0 0"></div></div>
     <details style="margin-bottom:14px">
       <summary>Mode d'emploi : remettre mes sous-titres après une retouche dans CapCut</summary>
       <ol>
@@ -1670,10 +1671,23 @@ $("btnFinish").onclick = () => !$("finPrompt").value.trim() && $("finSubs").chec
   aspect: $("finAspect").value, framing: $("finFraming").value, music: $("finMusic").value.trim(), music_start: $("finMusicStart").value, audio_fix: $("finAudioFix").checked ? "on" : "off",
   uhd: $("finUhd").checked, subs: $("finSubs").checked, subs_language: $("finSubLang").value, subs_style: $("finSubStyle").value,
   brand: $("finBrand").value, extra_formats: xf("finXf") }, "err5");
-$("btnSubBrowse").onclick = () => browse("video", "subVideo");
+// a new export of a project that already has subtitles: pick them up without hunting for the file
+let autoSaved = "";
+async function findSubSaved() {
+  const cur = $("subSaved").value.trim();
+  if (cur && cur !== autoSaved) return;   // chosen by hand: leave it
+  let r = { path: "" };
+  try { r = await api("/api/subs/latest?video=" + encodeURIComponent($("subVideo").value.trim()) + "&name=" + encodeURIComponent(projName())); } catch (e) {}
+  $("subSaved").value = autoSaved = r.path;
+  if (r.path && !projName()) { $("projName").value = r.name; saveFields(); }
+  $("subAutoNote").textContent = r.path ? "Tes derniers sous-titres corrigés ont été choisis : " + r.path.split(/[\\/]/).pop() + " (efface le champ pour transcrire à neuf)." : "";
+  syncSubSaved();
+}
+$("subVideo").onchange = findSubSaved;
+$("btnSubBrowse").onclick = async () => { if (await browse("video", "subVideo")) findSubSaved(); };
 // a saved subtitles file carries its own language and style, so there is nothing to choose
 const syncSubSaved = () => { $("subLangStyle").hidden = !!$("subSaved").value.trim(); };
-$("subSaved").oninput = syncSubSaved;
+$("subSaved").oninput = () => { $("subAutoNote").textContent = ""; autoSaved = ""; syncSubSaved(); };
 syncSubSaved();
 $("btnSubSaved").onclick = async () => { if (await browse("subs", "subSaved")) syncSubSaved(); };
 $("btnTranscribe").onclick = () => runJob("/api/subs/run", { name: projName(), video: $("subVideo").value.trim(), language: $("subLang").value, style: $("subStyle").value, saved: $("subSaved").value.trim(), normalize: $("subNorm").checked }, "err4");

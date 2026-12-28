@@ -703,6 +703,38 @@ def _sub_opts(data: dict, st: dict | None = None) -> tuple[str, str, str]:
     return lang, style, "better"
 
 
+@app.get("/api/subs/latest")
+def api_subs_latest():
+    """The saved subtitles to put back on a new export: the newest ones that were corrected by hand
+    (their text differs from what was heard), else the newest ones."""
+    from wanncuts import subsfile
+    video = str(request.args.get("video") or "").strip().strip('"')
+    if not video or not Path(video).is_file():
+        return jsonify({"path": ""})
+    name = session.safe_name(request.args.get("name"), "") if request.args.get("name") else ""
+    st = _cur()
+    bases = [_base_for_video(video)] + ([st["base"]] if st else [])
+    found = []
+    for base in bases:
+        for f in (Path(base) / config.OUTPUT_DIRNAME).glob("*/*" + subsfile.SUFFIX):
+            m = re.match(r"(.+)_V(\d+)$", f.parent.name)
+            if not m or (name and m.group(1).lower() != name.lower()):
+                continue
+            try:
+                d = subsfile.load(f)
+                said = subsfile._norm("".join(w["text"] for w in d["words"]))
+                shown = subsfile._norm("".join(c["text"] for c in d["cues"]))
+                found.append((said != shown, f.stat().st_mtime, str(f), m.group(1)))
+            except (ValueError, KeyError, OSError):
+                continue
+        if found:
+            break
+    if not found:
+        return jsonify({"path": ""})
+    _, _, path, project = max(found)
+    return jsonify({"path": path, "name": project})
+
+
 @app.post("/api/subs/run")
 def api_subs_run():
     data = request.get_json(force=True) or {}
