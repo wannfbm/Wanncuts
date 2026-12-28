@@ -441,7 +441,7 @@ def audio_graph(clip: str | None, music: str | None, fade: str, fix: bool, music
     """Filter graph ending in [a]: clip sound (cleaned up), music (ducked under it), even loudness."""
     g = []
     if clip:
-        g.append(f"[{clip}]" + ("highpass=f=80,afftdn=nf=-25" if fix else "anull") + "[c]")
+        g.append(f"[{clip}]" + ("highpass=f=80,afftdn=nf=-50" if fix else "anull") + "[c]")
     if music:
         g.append(f"[{music}]volume={music_vol:.2f},{fade}[m0]")
     if clip and music:

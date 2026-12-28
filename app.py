@@ -525,7 +525,7 @@ def _run_clean_subs(name: str, video: str, language: str, style: str, quality: s
     tr = subtitles.transcribe(video, language, style, quality, lambda m, f: _progress(m, 0.6 * f))
     _progress("Cleaning up the sound", 0.65)
     config.run_ffmpeg_checked(["-i", str(src.resolve()), "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy",
-                               "-filter_complex_threads", "1", "-af", f"highpass=f=80,afftdn=nf=-25,{LOUD}",
+                               "-filter_complex_threads", "1", "-af", f"highpass=f=80,afftdn=nf=-50,{LOUD}",
                                "-c:a", "aac", "-b:a", "192k", str(out.resolve())],
                               what="Cleaning up the sound", timeout=3600)
     return _run_subs(name, str(out), language, style, quality, tr["cues"], tr.get("words"))
