@@ -531,6 +531,24 @@ def _run_clean_subs(name: str, video: str, language: str, style: str, quality: s
     return _run_subs(name, str(out), language, style, quality, tr["cues"], tr.get("words"))
 
 
+def _normalized_copy(video: str) -> str:
+    """A copy with the volume at social-media loudness and nothing else done to the sound."""
+    src = Path(video)
+    if not src.is_file() or not config.probe(src).get("has_audio"):
+        return video
+    ext = src.suffix if src.suffix.lower() in (".mp4", ".mov", ".m4v") else ".mkv"
+    folder = session.output_root(_base_for_video(video)) / "_audio"
+    folder.mkdir(exist_ok=True)
+    n = 1
+    while (out := folder / f"{src.stem}_loud{n}{ext}").exists():
+        n += 1
+    _progress("Evening out the volume", 0.01)
+    config.run_ffmpeg_checked(["-i", str(src.resolve()), "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy",
+                               "-af", LOUD, "-c:a", "aac", "-b:a", "192k", str(out.resolve())],
+                              what="Evening out the volume", timeout=3600)
+    return str(out)
+
+
 def _run_saved_subs(name: str, video: str, old: dict, quality: str) -> dict:
     """Saved lines on a new export: listen to it to find the words, then move the lines there."""
     from wanncuts import subsfile
@@ -694,17 +712,19 @@ def api_subs_run():
     name = session.safe_name(data.get("name"), Path(video).stem)
     lang, style, quality = _sub_opts(data)
     saved = str(data.get("saved") or "").strip().strip('"')
+    norm = bool(data.get("normalize"))
+    source = lambda: _normalized_copy(video) if norm else video  # noqa: E731
     if saved:
         from wanncuts import subsfile
         try:
             old = subsfile.load(saved)
         except ValueError as e:
             return jsonify({"error": str(e)}), 400
-        job = lambda: _run_saved_subs(name, video, old, quality)  # noqa: E731
+        job = lambda: _run_saved_subs(name, source(), old, quality)  # noqa: E731
     elif data.get("audio_fix") == "on":
         job = lambda: _run_clean_subs(name, video, lang, style, quality)  # noqa: E731
     else:
-        job = lambda: _run_subs(name, video, lang, style, quality)  # noqa: E731
+        job = lambda: _run_subs(name, source(), lang, style, quality)  # noqa: E731
     if not start_job("subs", job):
         return _busy()
     return jsonify({"ok": True})

@@ -397,6 +397,7 @@
       </ol>
       <p class="sub">Les lignes des passages coupés disparaissent. Les passages ajoutés ne sont pas sous-titrés. Si tu changes l'ordre des passages, vérifie les lignes.</p>
     </details>
+    <label class="chk"><input type="checkbox" id="subNorm"> Normalize the volume (nothing else changes in the sound)</label>
     <button class="primary" id="btnTranscribe">Make subtitles</button>
     <div class="error" id="err4" hidden></div>
   </section>
@@ -1671,7 +1672,7 @@ $("btnFinish").onclick = () => !$("finPrompt").value.trim() && $("finSubs").chec
   brand: $("finBrand").value, extra_formats: xf("finXf") }, "err5");
 $("btnSubBrowse").onclick = () => browse("video", "subVideo");
 $("btnSubSaved").onclick = () => browse("subs", "subSaved");
-$("btnTranscribe").onclick = () => runJob("/api/subs/run", { name: projName(), video: $("subVideo").value.trim(), language: $("subLang").value, style: $("subStyle").value, saved: $("subSaved").value.trim() }, "err4");
+$("btnTranscribe").onclick = () => runJob("/api/subs/run", { name: projName(), video: $("subVideo").value.trim(), language: $("subLang").value, style: $("subStyle").value, saved: $("subSaved").value.trim(), normalize: $("subNorm").checked }, "err4");
 
 const EXAMPLES = [
   "Make a TikTok/Instagram style dynamic edit of my friend washing the car. Include a before and after.",
