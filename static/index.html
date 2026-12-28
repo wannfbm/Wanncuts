@@ -479,6 +479,11 @@
                 <button id="btnOpen">Open folder</button>
               </div></div>
           </div>
+            <div class="row" style="gap:8px;align-items:center;margin-top:8px">
+              <input type="text" id="revLink" readonly hidden style="flex:1;min-width:180px;font-size:13px" aria-label="Review link">
+              <button id="btnCopyLink" type="button" hidden>Copy link</button>
+              <button id="btnRevRefresh" type="button" hidden title="Check for new client comments">Refresh</button>
+            </div>
           <div class="subtabs" id="subTabs"><button data-p="shots" class="on" id="stShots">Shots</button><button data-p="post" id="stPost">Post</button><button data-p="client" id="stClient">Client</button><button data-p="hist" id="stHist">History</button></div>
           <div class="subpanel" data-p="shots" id="spShots">
           <div class="shots" id="tableWrap"><table><thead id="shotHead"></thead><tbody id="shotRows"></tbody></table></div>
@@ -501,11 +506,6 @@
           </div>
           <div class="subpanel" data-p="client" hidden>
           <div id="revBox" >
-            <div class="row" style="gap:8px;align-items:center">
-              <input type="text" id="revLink" readonly hidden style="flex:1;min-width:180px;font-size:13px" aria-label="Review link">
-              <button id="btnCopyLink" type="button" hidden>Copy link</button>
-              <button id="btnRevRefresh" type="button" hidden title="Check for new client comments">Refresh</button>
-            </div>
             <div class="hint" id="revStatus" style="margin:6px 0 0"></div>
             <div id="revList" class="revlist"></div>
             <div class="row" style="margin-top:6px"><button id="btnRevUse" type="button" hidden>Use the open comments as changes</button></div>
