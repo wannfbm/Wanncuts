@@ -45,9 +45,10 @@ def site() -> tuple[str, str]:
 
 
 def private_url(link: str) -> str:
-    """The editor's own link: same page, plus a box for private notes. Never give it to a client."""
+    """Opened once on the editor's own phone, it lets that phone see the private notes on every
+    client link afterwards. Never give it to a client."""
     url, key = site()
-    token = hmac.new(key.encode(), f"private:{link}".encode(), hashlib.sha256).hexdigest()[:32]
+    token = hmac.new(key.encode(), b"private", hashlib.sha256).hexdigest()[:32]
     return f"{url}/review/{link}#moi={token}"
 
 
