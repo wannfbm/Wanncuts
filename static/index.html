@@ -385,6 +385,17 @@
       <div class="field"><label>Style</label>
         <select id="subStyle"><option value="tiktok">TikTok: big, a few words at a time</option><option value="keywords">Keywords: Instagram style, colored words that pop</option><option value="buildup">Build-up: small words that pile up, then clear</option><option value="classic">Classic: full sentences at the bottom</option></select></div>
     </div>
+    <div class="field"><label for="subSaved">Saved subtitles (optional): the .wcsubs.json file of an earlier version, to put your corrected lines back on a new export</label>
+      <div class="row"><input type="text" id="subSaved" placeholder="Leave empty to transcribe from scratch" spellcheck="false"><button id="btnSubSaved" type="button">Browse…</button></div></div>
+    <details style="margin-bottom:14px">
+      <summary>Mode d'emploi : remettre mes sous-titres après une retouche dans CapCut</summary>
+      <ol>
+        <li>Ouvre ta version sous-titrée et clique <b>Apply changes</b> si elle n'a pas encore de fichier <code>.wcsubs.json</code>. Ce fichier est dans le dossier de la version, sous <code>WannCuts_output</code>.</li>
+        <li>Dans CapCut, retouche la vidéo <b>sans</b> les sous-titres, puis exporte-la.</li>
+        <li>Ici, choisis la nouvelle vidéo, ajoute le fichier dans <b>Saved subtitles</b>, puis clique <b>Make subtitles</b>.</li>
+      </ol>
+      <p class="sub">Les lignes des passages coupés disparaissent. Les passages ajoutés ne sont pas sous-titrés. Si tu changes l'ordre des passages, vérifie les lignes.</p>
+    </details>
     <button class="primary" id="btnTranscribe">Make subtitles</button>
     <div class="error" id="err4" hidden></div>
   </section>
@@ -1626,12 +1637,15 @@ $("btnOpenProj").onclick = async () => {
 $("btnFinBrowse").onclick = () => browse("video", "finVideo");
 $("btnFinMusic").onclick = () => browse("audio", "finMusic");
 $("finSubs").onchange = () => { $("finSubsOpts").hidden = !$("finSubs").checked; };
-$("btnFinish").onclick = () => runJob("/api/finish", { name: projName(), video: $("finVideo").value.trim(), prompt: $("finPrompt").value || $("finPrompt").placeholder,
+$("btnFinish").onclick = () => !$("finPrompt").value.trim() && $("finSubs").checked
+  ? runJob("/api/subs/run", { name: projName(), video: $("finVideo").value.trim(), language: $("finSubLang").value, style: $("finSubStyle").value }, "err5")
+  : runJob("/api/finish", { name: projName(), video: $("finVideo").value.trim(), prompt: $("finPrompt").value,
   aspect: $("finAspect").value, framing: $("finFraming").value, music: $("finMusic").value.trim(), music_start: $("finMusicStart").value, audio_fix: $("finAudioFix").checked ? "on" : "off",
   subs: $("finSubs").checked, subs_language: $("finSubLang").value, subs_style: $("finSubStyle").value,
   brand: $("finBrand").value, extra_formats: xf("finXf") }, "err5");
 $("btnSubBrowse").onclick = () => browse("video", "subVideo");
-$("btnTranscribe").onclick = () => runJob("/api/subs/run", { name: projName(), video: $("subVideo").value.trim(), language: $("subLang").value, style: $("subStyle").value }, "err4");
+$("btnSubSaved").onclick = () => browse("subs", "subSaved");
+$("btnTranscribe").onclick = () => runJob("/api/subs/run", { name: projName(), video: $("subVideo").value.trim(), language: $("subLang").value, style: $("subStyle").value, saved: $("subSaved").value.trim() }, "err4");
 
 const EXAMPLES = [
   "Make a TikTok/Instagram style dynamic edit of my friend washing the car. Include a before and after.",

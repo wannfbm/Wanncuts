@@ -42,6 +42,13 @@ The first use downloads the speech model (about 0.5 GB, or 1.5 GB for
 Edits made here are silent unless you set "Sound of the video clips" to
 "Keep original sound" (real-time shots keep their sound) or add music.
 
+Put your subtitles back after another edit (CapCut...)
+Each subtitled version has a .wcsubs.json file in its folder (press "Apply
+changes" once on an older version to create it). Edit and export the video
+WITHOUT subtitles, then in Subtitles choose the new video, add that file under
+"Saved subtitles" and click "Make subtitles". Lines of removed passages are
+dropped; added passages are not subtitled; check the lines if you reorder.
+
 Clips (a section of its own)
 ----------------------------
 Click "Clips" at the top right (next to Settings); "Editing" takes you back.

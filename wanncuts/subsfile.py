@@ -1,0 +1,63 @@
+"""Save subtitles (corrected lines, colors, sizes) to a file of their own, and put them back on a
+new export of the video. The new export is transcribed only to find out where the words are now."""
+from __future__ import annotations
+
+import json
+from difflib import SequenceMatcher
+from pathlib import Path
+
+SUFFIX = ".wcsubs.json"
+
+
+def save(path: str | Path, cues: list[dict], words: list[dict], style: str, language: str) -> None:
+    data = {"wanncuts_subs": 1, "style": style, "language": language, "cues": cues, "words": words}
+    Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def load(path: str | Path) -> dict:
+    try:
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
+        if d["wanncuts_subs"] and d["cues"] and d["words"]:
+            return d
+    except Exception:
+        pass
+    raise ValueError(f"That is not a saved subtitles file (it ends with {SUFFIX}).")
+
+
+def _norm(t: str) -> str:
+    return "".join(ch for ch in t.lower() if ch.isalnum())
+
+
+def retime(cues: list[dict], old: list[dict], new: list[dict]) -> list[dict]:
+    """Move each line to where its words are in the new video. Lines of a removed passage are dropped."""
+    m = SequenceMatcher(None, [_norm(w["text"]) for w in old], [_norm(w["text"]) for w in new], autojunk=False)
+    at: dict[int, float] = {}   # old word number -> how far it moved, in seconds
+    for a, b, n in m.get_matching_blocks():
+        if n >= 2 or n == len(old):   # one lone word matching is often chance
+            for k in range(n):
+                at[a + k] = new[b + k]["t0"] - old[a + k]["t0"]
+    if not at:
+        return []
+    out: list[dict] = []
+    for c in cues:
+        mid = [(w["t0"] + w["t1"]) / 2 for w in old]
+        mine = [i for i, t in enumerate(mid) if c["start"] - 0.05 <= t < c["end"]]
+        if not mine:   # typed by hand where nothing was heard: go by the closest word
+            mine = [min(range(len(old)), key=lambda i: abs(mid[i] - c["start"]))]
+        hit = [i for i in mine if i in at]
+        if hit:
+            first, last = at[hit[0]], at[hit[-1]]
+        else:   # heard differently this time: keep it if the words around it moved together
+            before = [i for i in at if i < mine[0]]
+            after = [i for i in at if i > mine[-1]]
+            sides = ([at[max(before)]] if before else []) + ([at[min(after)]] if after else [])
+            if max(sides) - min(sides) > 0.3:
+                continue
+            first = last = sides[0]
+        start, end = max(0.0, c["start"] + first), c["end"] + last
+        if end - start >= 0.1:
+            out.append({**c, "start": round(start, 3), "end": round(end, 3)})
+    out.sort(key=lambda c: c["start"])
+    for a, b in zip(out, out[1:]):
+        a["end"] = max(a["start"] + 0.05, min(a["end"], b["start"]))
+    return out

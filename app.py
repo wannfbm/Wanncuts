@@ -114,6 +114,8 @@ elif kind == 'image':
     p = filedialog.askopenfilename(title='Choose the logo (a PNG with a transparent background looks best)', filetypes=[('Images', '*.png *.jpg *.jpeg *.webp *.svg'), ('All files', '*.*')])
 elif kind == 'photo':
     p = filedialog.askopenfilename(title='Choose a photo', filetypes=[('Photos and RAW', '*.arw *.srf *.sr2 *.nef *.nrw *.cr2 *.cr3 *.dng *.orf *.rw2 *.pef *.raf *.rwl *.srw *.3fr *.iiq *.jpg *.jpeg *.png *.webp *.heic *.heif *.tif *.tiff *.bmp'), ('All files', '*.*')])
+elif kind == 'subs':
+    p = filedialog.askopenfilename(title='Choose the saved subtitles file', filetypes=[('Saved subtitles', '*.json'), ('All files', '*.*')])
 elif kind == 'video':
     p = filedialog.askopenfilename(title='Choose a video', filetypes=[('Video', '*.mp4 *.mov *.m4v *.mkv *.webm *.avi'), ('All files', '*.*')])
 else:
@@ -125,7 +127,7 @@ sys.stdout.buffer.write((p or '').encode('utf-8'))
 @app.post("/api/browse")
 def browse():
     kind = (request.get_json(force=True) or {}).get("kind", "folder")
-    if kind not in ("folder", "video", "audio", "image", "photo"):
+    if kind not in ("folder", "video", "audio", "image", "photo", "subs"):
         abort(400)
     try:
         p = subprocess.run([sys.executable, "-c", _DIALOG, kind], capture_output=True, timeout=600)
@@ -281,6 +283,10 @@ def _add_version(state: dict) -> dict:
     vs.append(state)
     SESSION["cur"] = len(vs) - 1
     session.save(state)
+    if state["kind"] == "subs" and state.get("words"):
+        from wanncuts import subsfile
+        subsfile.save(Path(state["out_dir"], session.vname(state["name"], state["n"]) + subsfile.SUFFIX),
+                      state["cues"], state["words"], state["style"], state["language"])
     _allow_media(state)
     return _view()
 
@@ -501,6 +507,17 @@ def _run_subs(name: str, video: str, language: str, style: str, quality: str, cu
                          "out_dir": res["out_dir"]})
 
 
+def _run_saved_subs(name: str, video: str, old: dict, quality: str) -> dict:
+    """Saved lines on a new export: listen to it to find the words, then move the lines there."""
+    from wanncuts import subsfile
+    lang = old.get("language") or "fr"
+    tr = subtitles.transcribe(video, lang, "tiktok", quality, lambda m, f: _progress(m, 0.7 * f))
+    cues = subsfile.retime(old["cues"], old["words"], tr["words"])
+    if not cues:
+        raise ValueError("These saved subtitles don't match what is said in this video.")
+    return _run_subs(name, video, lang, old.get("style") or "tiktok", quality, cues, tr["words"])
+
+
 def _settings(data: dict) -> dict:
     aspect = data.get("aspect") if data.get("aspect") in config.ASPECTS else "9:16"
     length = str(data.get("length") or "auto")
@@ -624,6 +641,17 @@ def _finish_then_subtitle(view: dict, lang: str, style: str, quality: str) -> di
         return dict(view, notes=st["plan"]["notes"])
 
 
+def _earlier_subs(video: str) -> dict | None:
+    """The newest subtitled version of this project whose video is as long as this one, so that
+    after a color or sound change the lines don't have to be transcribed and corrected again."""
+    length = _video_duration(video)
+    for v in reversed(SESSION["versions"]):
+        if v["kind"] == "subs" and v.get("cues") and v.get("video") and Path(v["video"]).is_file() \
+                and abs(_video_duration(v["video"]) - length) <= 0.2:
+            return v
+    return None
+
+
 def _sub_opts(data: dict, st: dict | None = None) -> tuple[str, str, str]:
     st = st or {}
     lang = str(data.get("language") or st.get("language") or "fr")
@@ -640,7 +668,17 @@ def api_subs_run():
         return jsonify({"error": "Choose the video to subtitle first."}), 400
     name = session.safe_name(data.get("name"), Path(video).stem)
     lang, style, quality = _sub_opts(data)
-    if not start_job("subs", lambda: _run_subs(name, video, lang, style, quality)):
+    saved = str(data.get("saved") or "").strip().strip('"')
+    if saved:
+        from wanncuts import subsfile
+        try:
+            old = subsfile.load(saved)
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        job = lambda: _run_saved_subs(name, video, old, quality)  # noqa: E731
+    else:
+        job = lambda: _run_subs(name, video, lang, style, quality)  # noqa: E731
+    if not start_job("subs", job):
         return _busy()
     return jsonify({"ok": True})
 
@@ -1135,7 +1173,11 @@ def api_version_subtitle():
         return jsonify({"error": "There is no video to subtitle yet."}), 400
     S = dict(st)
     lang, style, quality = _sub_opts(data)
-    if not start_job("subs", lambda: _run_subs(S["name"], S["video"], lang, style, quality)):
+    old = _earlier_subs(S["video"])
+    if old:   # same video length: keep the corrected lines, their colors and sizes
+        lang, style = old.get("language") or lang, old.get("style") or style
+    if not start_job("subs", lambda: _run_subs(S["name"], S["video"], lang, style, quality,
+                                               old and old["cues"], old and old.get("words"))):
         return _busy()
     return jsonify({"ok": True})
 

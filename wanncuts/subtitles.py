@@ -216,6 +216,19 @@ def keyword_cues(words: list[dict]) -> list[dict]:
     return [c for c in cues if c["text"]]
 
 
+def merge_elisions(words: list[dict]) -> list[dict]:
+    """The speech model often returns "d" + "'endurance" (or "-tu") as separate words; glue them
+    back so a caption never breaks in the middle of one."""
+    out: list[dict] = []
+    for w in words:
+        t = w["text"]
+        if out and (len(t) > 1 and t[0] in "'’-" or out[-1]["text"].endswith(("'", "’"))):
+            out[-1] = {**out[-1], "t1": w["t1"], "text": out[-1]["text"] + t}
+        else:
+            out.append(w)
+    return out
+
+
 def transcribe(video: str, language: str, style: str, quality: str, progress) -> dict:
     if not Path(video).is_file():
         raise ValueError("That video file was not found.")
@@ -242,6 +255,7 @@ def transcribe(video: str, language: str, style: str, quality: str, progress) ->
         progress(f"Listening ({min(total, seg.end):.0f}s of {total:.0f}s)", 0.1 + 0.88 * min(1.0, seg.end / total))
     if not words:
         raise ValueError("No speech was found in this video.")
+    words = merge_elisions(words)
     if style == "keywords":
         progress("Picking the key words", 0.99)
     cues = keyword_cues(words) if style == "keywords" else build_cues(words, style)
