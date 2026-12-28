@@ -28,3 +28,11 @@ def test_save_and_load(tmp_path):
     f = tmp_path / ("a" + subsfile.SUFFIX)
     subsfile.save(f, CUES, OLD, "tiktok", "fr")
     assert subsfile.load(f)["cues"] == CUES
+
+
+def test_longer_pause_keeps_a_line_heard_differently():
+    w = lambda t, s: {"text": t, "t0": s, "t1": s + 0.3}  # noqa: E731
+    old = [w("un", 1.0), w("deux", 1.4), w("blessures", 1.8), w("trois", 2.6), w("quatre", 3.0)]
+    new = [w("un", 1.0), w("deux", 1.4), w("blessure", 1.8), w("trois", 4.0), w("quatre", 4.4)]
+    cues = [{"start": 1.8, "end": 2.2, "text": "blessures."}]
+    assert [(c["start"], c["text"]) for c in subsfile.retime(cues, old, new)] == [(1.8, "blessures.")]

@@ -50,10 +50,13 @@ def retime(cues: list[dict], old: list[dict], new: list[dict]) -> list[dict]:
         else:   # heard differently this time: keep it if the words around it moved together
             before = [i for i in at if i < mine[0]]
             after = [i for i in at if i > mine[-1]]
-            sides = ([at[max(before)]] if before else []) + ([at[min(after)]] if after else [])
-            if max(sides) - min(sides) > 0.3:
+            # time taken out around it: the passage was cut, so the line goes. Time added (a longer
+            # pause) takes nothing away, so the line stays and follows the closest words.
+            if before and after and at[max(before)] - at[min(after)] > 0.3:
                 continue
-            first = last = sides[0]
+            left = c["start"] - old[max(before)]["t1"] if before else float("inf")
+            right = old[min(after)]["t0"] - c["end"] if after else float("inf")
+            first = last = at[max(before)] if left < right else at[min(after)]
         start, end = max(0.0, c["start"] + first), c["end"] + last
         if end - start >= 0.1:
             out.append({**c, "start": round(start, 3), "end": round(end, 3)})
