@@ -380,7 +380,7 @@
       <div class="grow"><input type="text" id="subVideo" placeholder="Path to the video to subtitle" spellcheck="false"></div>
       <button id="btnSubBrowse">Browse…</button>
     </div>
-    <div class="opts">
+    <div class="opts" id="subLangStyle">
       <div class="field"><label>Spoken language</label>
         <select id="subLang"><option value="fr">Français</option><option value="en">English</option><option value="auto">Detect automatically</option></select></div>
       <div class="field"><label>Style</label>
@@ -1671,7 +1671,11 @@ $("btnFinish").onclick = () => !$("finPrompt").value.trim() && $("finSubs").chec
   uhd: $("finUhd").checked, subs: $("finSubs").checked, subs_language: $("finSubLang").value, subs_style: $("finSubStyle").value,
   brand: $("finBrand").value, extra_formats: xf("finXf") }, "err5");
 $("btnSubBrowse").onclick = () => browse("video", "subVideo");
-$("btnSubSaved").onclick = () => browse("subs", "subSaved");
+// a saved subtitles file carries its own language and style, so there is nothing to choose
+const syncSubSaved = () => { $("subLangStyle").hidden = !!$("subSaved").value.trim(); };
+$("subSaved").oninput = syncSubSaved;
+syncSubSaved();
+$("btnSubSaved").onclick = async () => { if (await browse("subs", "subSaved")) syncSubSaved(); };
 $("btnTranscribe").onclick = () => runJob("/api/subs/run", { name: projName(), video: $("subVideo").value.trim(), language: $("subLang").value, style: $("subStyle").value, saved: $("subSaved").value.trim(), normalize: $("subNorm").checked }, "err4");
 
 const EXAMPLES = [
