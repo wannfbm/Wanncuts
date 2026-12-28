@@ -15,6 +15,7 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, request, send_file
 
 from wanncuts import brand, config, cull, finish, guide, planner, render, session, styles, subtitles, template
+from wanncuts.render import LOUD
 
 PORT = int(os.environ.get("WANNCUTS_PORT", "8765"))
 TOKEN = secrets.token_urlsafe(18)
@@ -507,6 +508,29 @@ def _run_subs(name: str, video: str, language: str, style: str, quality: str, cu
                          "out_dir": res["out_dir"]})
 
 
+def _run_clean_subs(name: str, video: str, language: str, style: str, quality: str) -> dict:
+    """"Finish a video" with only subtitles asked and "Clean up the audio" ticked: clean the sound
+    first, on a copy, and subtitle that copy so later subtitle changes keep the clean sound."""
+    src = Path(video)
+    if not src.is_file() or not config.probe(src).get("has_audio"):
+        return _run_subs(name, video, language, style, quality)
+    ext = src.suffix if src.suffix.lower() in (".mp4", ".mov", ".m4v") else ".mkv"
+    folder = session.output_root(_base_for_video(video)) / "_audio"
+    folder.mkdir(exist_ok=True)
+    n = 1
+    while (out := folder / f"{src.stem}_audio{n}{ext}").exists():   # never overwrite one in use
+        n += 1
+    _progress("Cleaning up the sound", 0.01)
+    # words are read from the original sound, the picture is copied untouched
+    tr = subtitles.transcribe(video, language, style, quality, lambda m, f: _progress(m, 0.6 * f))
+    _progress("Cleaning up the sound", 0.65)
+    config.run_ffmpeg_checked(["-i", str(src.resolve()), "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy",
+                               "-filter_complex_threads", "1", "-af", f"highpass=f=80,afftdn=nf=-25,{LOUD}",
+                               "-c:a", "aac", "-b:a", "192k", str(out.resolve())],
+                              what="Cleaning up the sound", timeout=3600)
+    return _run_subs(name, str(out), language, style, quality, tr["cues"], tr.get("words"))
+
+
 def _run_saved_subs(name: str, video: str, old: dict, quality: str) -> dict:
     """Saved lines on a new export: listen to it to find the words, then move the lines there."""
     from wanncuts import subsfile
@@ -677,6 +701,8 @@ def api_subs_run():
         except ValueError as e:
             return jsonify({"error": str(e)}), 400
         job = lambda: _run_saved_subs(name, video, old, quality)  # noqa: E731
+    elif data.get("audio_fix") == "on":
+        job = lambda: _run_clean_subs(name, video, lang, style, quality)  # noqa: E731
     else:
         job = lambda: _run_subs(name, video, lang, style, quality)  # noqa: E731
     if not start_job("subs", job):

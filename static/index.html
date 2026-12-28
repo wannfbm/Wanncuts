@@ -1664,7 +1664,7 @@ $("btnFinBrowse").onclick = () => browse("video", "finVideo");
 $("btnFinMusic").onclick = () => browse("audio", "finMusic");
 $("finSubs").onchange = () => { $("finSubsOpts").hidden = !$("finSubs").checked; };
 $("btnFinish").onclick = () => !$("finPrompt").value.trim() && $("finSubs").checked
-  ? runJob("/api/subs/run", { name: projName(), video: $("finVideo").value.trim(), language: $("finSubLang").value, style: $("finSubStyle").value }, "err5")
+  ? runJob("/api/subs/run", { name: projName(), video: $("finVideo").value.trim(), language: $("finSubLang").value, style: $("finSubStyle").value, audio_fix: $("finAudioFix").checked ? "on" : "off" }, "err5")
   : runJob("/api/finish", { name: projName(), video: $("finVideo").value.trim(), prompt: $("finPrompt").value,
   aspect: $("finAspect").value, framing: $("finFraming").value, music: $("finMusic").value.trim(), music_start: $("finMusicStart").value, audio_fix: $("finAudioFix").checked ? "on" : "off",
   uhd: $("finUhd").checked, subs: $("finSubs").checked, subs_language: $("finSubLang").value, subs_style: $("finSubStyle").value,
