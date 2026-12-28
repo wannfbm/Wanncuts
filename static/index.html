@@ -674,11 +674,14 @@
     <span class="hint" id="updLine" style="margin:0;flex:1">Updates: not checked yet.</span>
     <button id="btnUpdCheck">Check for updates</button><button id="btnUpdate">Update now</button>
   </div>
+  <div class="hint" id="macUpdate" style="margin:0 0 16px" hidden>Sur Mac, le bouton Update now ne fonctionne pas. Dans le Terminal qui fait tourner WannCuts, appuie sur <b>Control + C</b>, puis colle cette ligne :
+    <pre style="white-space:pre-wrap;user-select:all;margin:6px 0 0">cd ~/Wanncuts &amp;&amp; git pull &amp;&amp; .venv/bin/pip install -q -r requirements.txt &amp;&amp; .venv/bin/python app.py</pre></div>
   <div class="hint" style="margin:0 0 16px">Get a key at console.anthropic.com. Each edit sends small thumbnails of the kept shots, never the full files. Changing the max counts applies the next time you cull.</div>
   <div class="row" style="justify-content:flex-end"><button id="btnKeyClear">Remove key</button><button id="btnDlgCancel">Cancel</button><button class="primary" id="btnDlgSave">Save</button></div>
 </dialog>
 
 <script>
+if (/Mac/.test(navigator.platform)) { document.getElementById("macUpdate").hidden = false; document.getElementById("btnUpdate").hidden = true; }
 const TOKEN = "__TOKEN__";
 const $ = id => document.getElementById(id);
 let project = null, filter = "keep", polling = null, cfg = {}, cues = [], ver = null;
