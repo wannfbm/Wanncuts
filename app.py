@@ -598,9 +598,30 @@ def api_finish():
     name = session.safe_name(data.get("name"), Path(video).stem)
     settings = _finish_settings(data)
     music = str(data.get("music") or "").strip().strip('"')
-    if not start_job("finish", lambda: _run_finish(name, video, prompt, settings, music, None, "")):
+    subs = _sub_opts({"language": data.get("subs_language"), "style": data.get("subs_style")}) \
+        if data.get("subs") else None
+
+    def work():
+        view = _run_finish(name, video, prompt, settings, music, None, "")
+        return _finish_then_subtitle(view, *subs) if subs else view
+
+    if not start_job("finish", work):
         return _busy()
     return jsonify({"ok": True})
+
+
+def _finish_then_subtitle(view: dict, lang: str, style: str, quality: str) -> dict:
+    """Subtitles on top of the video just finished, saved as the next version. If they can't be
+    made (no speech, component missing), the finished video is still shown, with the reason."""
+    st = _cur()
+    try:
+        return _run_subs(st["name"], st["video"], lang, style, quality)
+    except Exception as e:
+        traceback.print_exc()
+        note = f"Subtitles were not added: {e}"
+        st["plan"]["notes"] = f"{note}\n{st['plan'].get('notes') or ''}".strip()
+        session.save(st)
+        return dict(view, notes=st["plan"]["notes"])
 
 
 def _sub_opts(data: dict, st: dict | None = None) -> tuple[str, str, str]:
