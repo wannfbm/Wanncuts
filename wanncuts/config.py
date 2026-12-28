@@ -28,7 +28,7 @@ ASPECTS = {
 }
 FPS = 30
 
-MODELS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]
+MODELS = ["claude-sonnet-5-6", "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]
 
 DEFAULT_CONFIG = {
     "api_key": "",
@@ -311,7 +311,7 @@ def detect_bars(src, duration: float) -> tuple[int, int, int, int] | None:
 
 
 # $ per million tokens (input, output). Haiku 5.5 is cheaper for prompts up to 100k tokens.
-PRICES = {"claude-sonnet-5-5": (2.0, 10.0), "claude-opus-5-5": (4.0, 20.0), "claude-fable-5-2": (8.0, 40.0)}
+PRICES = {"claude-sonnet-5-6": (2.0, 10.0), "claude-sonnet-5-5": (2.0, 10.0), "claude-opus-5-5": (4.0, 20.0), "claude-fable-5-2": (8.0, 40.0)}
 
 
 def call_cost(model: str, tin: int, tout: int) -> float | None:
