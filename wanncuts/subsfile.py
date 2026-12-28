@@ -28,6 +28,31 @@ def _norm(t: str) -> str:
     return "".join(ch for ch in t.lower() if ch.isalnum())
 
 
+def _repeats(cues: list[dict], old: list[dict], new: list[dict], m: SequenceMatcher) -> list[dict]:
+    """A passage used twice (a hook copied to the start) is matched only once: caption the other copy too."""
+    used = {b + k for _, b, n in m.get_matching_blocks() if n >= 2 for k in range(n)}
+    out: list[dict] = []
+    j = 0
+    while j < len(new):
+        if j in used:
+            j += 1
+            continue
+        end = j
+        while end < len(new) and end not in used:
+            end += 1
+        a, b, n = m.find_longest_match(0, len(old), j, end)
+        if n < 4:   # a few common words repeat by chance
+            j += 1
+            continue
+        moved = new[b]["t0"] - old[a]["t0"]
+        for c in cues:
+            mine = [i for i, w in enumerate(old) if c["start"] - 0.05 <= (w["t0"] + w["t1"]) / 2 < c["end"]]
+            if mine and a <= mine[0] and mine[-1] < a + n:
+                out.append({**c, "start": round(max(0.0, c["start"] + moved), 3), "end": round(c["end"] + moved, 3)})
+        j = b + n
+    return out
+
+
 def retime(cues: list[dict], old: list[dict], new: list[dict]) -> list[dict]:
     """Move each line to where its words are in the new video. Lines of a removed passage are dropped."""
     m = SequenceMatcher(None, [_norm(w["text"]) for w in old], [_norm(w["text"]) for w in new], autojunk=False)
@@ -38,7 +63,7 @@ def retime(cues: list[dict], old: list[dict], new: list[dict]) -> list[dict]:
                 at[a + k] = new[b + k]["t0"] - old[a + k]["t0"]
     if not at:
         return []
-    out: list[dict] = []
+    out: list[dict] = _repeats(cues, old, new, m)
     for c in cues:
         mid = [(w["t0"] + w["t1"]) / 2 for w in old]
         mine = [i for i, t in enumerate(mid) if c["start"] - 0.05 <= t < c["end"]]

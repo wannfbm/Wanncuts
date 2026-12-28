@@ -1311,6 +1311,7 @@ def _video_duration(path: str) -> float:
 def api_review_send():
     """Upload the current version to the client review page (one link per project, one entry per version)."""
     from wanncuts import review
+    note = str((request.get_json(silent=True) or {}).get("note") or "").strip()[:500]
     st = _cur()
     if not st or not st.get("video") or not Path(st["video"]).exists():
         return jsonify({"error": "No video in this version."}), 400
@@ -1325,7 +1326,7 @@ def api_review_send():
         _progress("Preparing the video", 0.03)
         path = review.review_copy(st["video"], dur, Path(st["out_dir"]), _progress)
         try:
-            res = review.upload(link, int(st["n"]), path, st["name"], f"Version {st['n']}", dur, _progress)
+            res = review.upload(link, int(st["n"]), path, st["name"], f"Version {st['n']}", dur, _progress, note)
         finally:
             if path.name == "_review_copy.mp4":
                 path.unlink(missing_ok=True)

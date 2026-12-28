@@ -36,3 +36,14 @@ def test_longer_pause_keeps_a_line_heard_differently():
     new = [w("un", 1.0), w("deux", 1.4), w("blessure", 1.8), w("trois", 4.0), w("quatre", 4.4)]
     cues = [{"start": 1.8, "end": 2.2, "text": "blessures."}]
     assert [(c["start"], c["text"]) for c in subsfile.retime(cues, old, new)] == [(1.8, "blessures.")]
+
+
+def test_passage_copied_to_the_start_is_captioned_twice():
+    w = lambda t, s: {"text": t, "t0": s, "t1": s + 0.3}  # noqa: E731
+    words = "un deux trois quatre cinq six ta consultation est gratuite".split()
+    old = [w(x, 1.0 + i) for i, x in enumerate(words)]
+    new = [w(x, 0.0 + i * 0.5) for i, x in enumerate(words[6:])] + [w(x, 3.0 + i) for i, x in enumerate(words)]
+    cues = [{"start": 7.0, "end": 10.3, "text": "ta consultation est gratuite"}]
+    got = subsfile.retime(cues, old, new)
+    assert [c["text"] for c in got] == ["ta consultation est gratuite"] * 2
+    assert got[0]["start"] < 0.1

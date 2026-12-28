@@ -469,6 +469,10 @@
             <label for="feedback" style="font-size:14px;color:var(--text);font-weight:600">Modify this version: write what should change</label>
             <textarea id="feedback" style="min-height:76px" placeholder="Faster in the first 5 seconds, drop the shaky hose shot, make shot 4 less orange, end on the wheels."></textarea>
           </div>
+          <div style="margin-top:10px">
+            <label for="clientNote" style="font-size:14px;color:var(--text);font-weight:600">Message pour le client (optionnel, affiché sur la page avec la vidéo)</label>
+            <textarea id="clientNote" maxlength="500" style="min-height:56px" placeholder="Voici la nouvelle version : le hook est au début et le son est plus fort."></textarea>
+          </div>
           <div class="row" style="margin-top:10px;position:relative">
             <button class="primary" id="btnRevise">Apply changes</button>
             <button id="btnLive" hidden aria-pressed="false" title="Play the video without burned subtitles and draw your edited subtitles on top, exactly as they will be burned">Live preview</button>
@@ -847,8 +851,8 @@ $("btnRevUse").onclick = () => {
 };
 $("btnSendClient").onclick = async () => {
   showErr("err3", "");
-  try { await api("/api/review/send", {}); } catch (e) { showErr("err3", e.message); return; }
-  watchJob(r => { reviewRefresh(); $("revStatus").textContent = "Sent. Link: " + r.url; }, "err3");
+  try { await api("/api/review/send", { note: $("clientNote").value.trim() }); } catch (e) { showErr("err3", e.message); return; }
+  watchJob(r => { $("clientNote").value = ""; reviewRefresh(); $("revStatus").textContent = "Sent. Link: " + r.url; }, "err3");
 };
 const BA = { before: "", after: "", picking: "before" };
 function baSet(k, id) {

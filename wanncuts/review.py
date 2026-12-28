@@ -64,7 +64,8 @@ def review_copy(video: str, duration: float, out_dir: Path, progress, force: boo
     return out
 
 
-def upload(link: str, n: int, path: Path, title: str, label: str, duration: float, progress) -> dict:
+def upload(link: str, n: int, path: Path, title: str, label: str, duration: float, progress,
+           note: str = "") -> dict:
     url, key = site()
     size = path.stat().st_size
     sent = [0]
@@ -87,7 +88,8 @@ def upload(link: str, n: int, path: Path, title: str, label: str, duration: floa
 
     with open(path, "rb") as f:
         r = requests.put(f"{url}/api/review/{link}/video/{n}",
-                         params={"title": title, "label": label, "duration": f"{duration:.2f}"},
+                         params={"title": title, "label": label, "duration": f"{duration:.2f}",
+                                 **({"note": note[:500]} if note else {})},
                          data=Reader(f), timeout=(20, 900),
                          headers={"Authorization": f"Bearer {key}", "Content-Type": "video/mp4",
                                   "Content-Length": str(size)})
