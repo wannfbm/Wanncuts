@@ -1007,6 +1007,34 @@ def api_session_open():
     return jsonify(_view())
 
 
+def _notes_file(st: dict) -> Path:
+    """Private notes of one project, saved in its output folder. Never sent to the review page."""
+    return session.output_root(st["base"]) / f"{st['name']}_notes.txt"
+
+
+@app.get("/api/notes")
+def api_notes():
+    st = _cur()
+    if not st:
+        return jsonify({"file": "", "text": ""})
+    f = _notes_file(st)
+    return jsonify({"file": str(f), "text": f.read_text(encoding="utf-8") if f.is_file() else ""})
+
+
+@app.post("/api/notes")
+def api_notes_save():
+    data = request.get_json(force=True) or {}
+    st = _cur()
+    # the file name is sent back so that notes typed for one project can't land in another
+    if not st or str(_notes_file(st)) != data.get("file"):
+        return jsonify({"error": "Another project is open: these notes were not saved."}), 409
+    try:
+        _notes_file(st).write_text(str(data.get("text") or "")[:20000], encoding="utf-8")
+    except OSError as e:
+        return jsonify({"error": f"Could not save the notes: {e}"}), 400
+    return jsonify({"ok": True})
+
+
 @app.post("/api/version/select")
 def api_version_select():
     try:

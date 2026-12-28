@@ -484,7 +484,7 @@
               <button id="btnCopyLink" type="button" hidden>Copy link</button>
               <button id="btnRevRefresh" type="button" hidden title="Check for new client comments">Refresh</button>
             </div>
-          <div class="subtabs" id="subTabs"><button data-p="shots" class="on" id="stShots">Shots</button><button data-p="post" id="stPost">Post</button><button data-p="client" id="stClient">Client</button><button data-p="hist" id="stHist">History</button></div>
+          <div class="subtabs" id="subTabs"><button data-p="shots" class="on" id="stShots">Shots</button><button data-p="post" id="stPost">Post</button><button data-p="client" id="stClient">Client</button><button data-p="notes" id="stNotes">Notes</button><button data-p="hist" id="stHist">History</button></div>
           <div class="subpanel" data-p="shots" id="spShots">
           <div class="shots" id="tableWrap"><table><thead id="shotHead"></thead><tbody id="shotRows"></tbody></table></div>
           <div id="cueBox" hidden>
@@ -510,6 +510,11 @@
             <div id="revList" class="revlist"></div>
             <div class="row" style="margin-top:6px"><button id="btnRevUse" type="button" hidden>Use the open comments as changes</button></div>
           </div>
+          </div>
+          <div class="subpanel" data-p="notes" hidden>
+            <label for="notesTxt" class="hint" style="display:block;margin:8px 0 4px">Mes notes sur ce projet (privées, le client ne les voit pas)</label>
+            <textarea id="notesTxt" style="min-height:120px" placeholder="À faire : luminosité, attendre le logo…"></textarea>
+            <div class="hint" id="notesStatus" style="margin:4px 0 0"></div>
           </div>
           <div class="subpanel" data-p="hist" hidden>
           <div class="hint" id="histBox" hidden></div>
@@ -1518,6 +1523,22 @@ setTimeout(() => { keepAllUi(); talkingUi(); moreSummary(); }, 300);
 const xf = cls => [...document.querySelectorAll("." + cls + ":checked")].map(c => c.value);
 loadBrands();
 
+let notesFile = "", notesTimer = null, notesDirty = false;
+async function saveNotes() {
+  clearTimeout(notesTimer);
+  if (!notesDirty) return;
+  notesDirty = false;
+  try { await api("/api/notes", { file: notesFile, text: $("notesTxt").value }); $("notesStatus").textContent = "Enregistré"; }
+  catch (e) { notesDirty = true; $("notesStatus").textContent = e.message; }
+}
+async function loadNotes() {
+  await saveNotes();
+  const r = await api("/api/notes");
+  if (r.file === notesFile && notesDirty) return;
+  notesFile = r.file; $("notesTxt").value = r.text; $("notesStatus").textContent = "";
+}
+$("notesTxt").oninput = () => { notesDirty = true; $("notesStatus").textContent = "…"; clearTimeout(notesTimer); notesTimer = setTimeout(saveNotes, 600); };
+$("notesTxt").onblur = saveNotes;
 function showVersion(v, quiet) {
   if (!v || v.empty) return;
   ver = v; cuesDirty = false; live = false; geo = null; ovKey = ""; $("subOverlay").hidden = true; $("liveBadge").hidden = true;
@@ -1532,6 +1553,7 @@ function showVersion(v, quiet) {
   $("tableWrap").hidden = isSubs; $("cueBox").hidden = !isSubs; $("modWrap").hidden = isSubs;
   $("btnAddSubs").hidden = isSubs; $("subLang3").hidden = isSubs; $("btnHand").hidden = v.kind !== "edit"; $("btnSaveStyle").hidden = v.kind !== "edit";
   reviewRefresh();
+  loadNotes().catch(() => {});
  $("btnLive").hidden = !(isSubs && v.source_ok);
   $("btnRevise").textContent = isSubs ? "Apply subtitle changes" : "Apply changes";
   showErr("warn", ""); showErr("err3", "");
