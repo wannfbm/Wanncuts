@@ -1689,7 +1689,7 @@ $("btnSubBrowse").onclick = async () => { if (await browse("video", "subVideo"))
 const syncSubSaved = () => { $("subLangStyle").hidden = !!$("subSaved").value.trim(); };
 $("subSaved").oninput = () => { $("subAutoNote").textContent = ""; autoSaved = ""; syncSubSaved(); };
 syncSubSaved();
-$("btnSubSaved").onclick = async () => { if (await browse("subs", "subSaved")) syncSubSaved(); };
+$("btnSubSaved").onclick = async () => { if (await browse("subs", "subSaved")) { $("subAutoNote").textContent = ""; syncSubSaved(); } };
 $("btnTranscribe").onclick = () => runJob("/api/subs/run", { name: projName(), video: $("subVideo").value.trim(), language: $("subLang").value, style: $("subStyle").value, saved: $("subSaved").value.trim(), normalize: $("subNorm").checked }, "err4");
 
 const EXAMPLES = [
