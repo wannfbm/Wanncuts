@@ -246,8 +246,10 @@ def render(an: dict, plan: dict, settings: dict, music: str | None, progress,
     aspect = settings.get("aspect", "keep")
     if aspect in config.ASPECTS:
         w, h = config.ASPECTS[aspect]
+        if settings.get("uhd"):
+            w, h = w * 2, h * 2
     else:
-        w, h = config.fit_long_side(_even(an["w"]), _even(an["h"]))
+        w, h = config.fit_long_side(_even(an["w"]), _even(an["h"]), 3840 if settings.get("uhd") else 1920)
     fps = an["fps"]
     fps = int(round(fps)) if abs(fps - round(fps)) < 0.11 else fps
     fps = min(60, fps)

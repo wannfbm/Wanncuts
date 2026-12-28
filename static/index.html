@@ -359,6 +359,7 @@
       <div class="field" style="margin:0"><label>Also export in</label>
         <div class="row" style="gap:12px"><label class="chk" style="margin:0"><input type="checkbox" class="finXf" value="9:16"> 9:16</label><label class="chk" style="margin:0"><input type="checkbox" class="finXf" value="4:5"> 4:5</label><label class="chk" style="margin:0"><input type="checkbox" class="finXf" value="1:1"> 1:1</label><label class="chk" style="margin:0"><input type="checkbox" class="finXf" value="16:9"> 16:9</label></div></div>
     </div>
+    <label class="chk"><input type="checkbox" id="finUhd"> Export in 4K (slower, much bigger file; use a 4K source)</label>
     <label class="chk"><input type="checkbox" id="finSubs"> Add subtitles</label>
     <div class="opts" id="finSubsOpts" hidden>
       <div class="field"><label for="finSubLang">Spoken language</label>
@@ -1641,7 +1642,7 @@ $("btnFinish").onclick = () => !$("finPrompt").value.trim() && $("finSubs").chec
   ? runJob("/api/subs/run", { name: projName(), video: $("finVideo").value.trim(), language: $("finSubLang").value, style: $("finSubStyle").value }, "err5")
   : runJob("/api/finish", { name: projName(), video: $("finVideo").value.trim(), prompt: $("finPrompt").value,
   aspect: $("finAspect").value, framing: $("finFraming").value, music: $("finMusic").value.trim(), music_start: $("finMusicStart").value, audio_fix: $("finAudioFix").checked ? "on" : "off",
-  subs: $("finSubs").checked, subs_language: $("finSubLang").value, subs_style: $("finSubStyle").value,
+  uhd: $("finUhd").checked, subs: $("finSubs").checked, subs_language: $("finSubLang").value, subs_style: $("finSubStyle").value,
   brand: $("finBrand").value, extra_formats: xf("finXf") }, "err5");
 $("btnSubBrowse").onclick = () => browse("video", "subVideo");
 $("btnSubSaved").onclick = () => browse("subs", "subSaved");

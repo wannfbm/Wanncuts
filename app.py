@@ -547,7 +547,8 @@ def _finish_settings(data: dict) -> dict:
         ms = max(0.0, float(data.get("music_start") or 0))
     except Exception:
         ms = 0.0
-    return {"aspect": data.get("aspect") if data.get("aspect") in config.ASPECTS else "keep",
+    return {"uhd": bool(data.get("uhd")),
+            "aspect": data.get("aspect") if data.get("aspect") in config.ASPECTS else "keep",
             "framing": "blur" if data.get("framing") == "blur" else "crop", "music_start": ms,
             "audio_fix": "off" if data.get("audio_fix") == "off" else "on",
             "brand": str(data.get("brand") or "") if brand.get(data.get("brand")) else "",

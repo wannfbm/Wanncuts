@@ -543,6 +543,14 @@ def _clean(cues: list[dict]) -> list[dict]:
     return sorted(out, key=lambda c: c["start"])
 
 
+def close_gaps(cues: list[dict], limit: float = 0.3) -> list[dict]:
+    """Hold a line until the next one when the pause is tiny: a few empty frames look like a flicker."""
+    for a, b in zip(cues, cues[1:]):
+        if 0 < b["start"] - a["end"] < limit:
+            a["end"] = b["start"]
+    return cues
+
+
 def _free_name(p: Path) -> Path:
     k, q = 2, p
     while q.exists():
@@ -556,7 +564,7 @@ def burn(video: str, cues: list[dict], style: str, progress,
     src = Path(video)
     if not src.is_file():
         raise ValueError("That video file was not found.")
-    cues = _clean(cues)
+    cues = close_gaps(_clean(cues))
     if not cues:
         raise ValueError("There are no subtitle lines to add.")
     info = config.probe(src)
